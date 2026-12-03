@@ -54,14 +54,7 @@ while (await Console.In.ReadLineAsync() is { } line)
         {
             foreach (var candidate in candidates)
             {
-                using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(
-                    candidate.Pixels.AsBuffer(),
-                    BitmapPixelFormat.Bgra8,
-                    candidate.Width,
-                    candidate.Height,
-                    BitmapAlphaMode.Ignore);
-
-                var result = await engine.RecognizeAsync(bitmap);
+                var result = await RecognizeImageAsync(engine, candidate);
                 var text = BuildRecognizedText(result);
                 var score = ScoreOcrText(text);
                 if (score > bestScore || (score == bestScore && text.Length > bestText.Length))
@@ -73,12 +66,29 @@ while (await Console.In.ReadLineAsync() is { } line)
             }
         }
 
+        if (bestScore == int.MinValue && Math.Max(request.Width, request.Height) < 120)
+        {
+            var glyph = await RecognizeTinyCropAsync(engines, pixels, request.Width, request.Height);
+            if (glyph is not null)
+            {
+                bestText = glyph.Text;
+                bestBoxes = [glyph];
+            }
+        }
+
         WriteResponse(bestText, null, bestBoxes);
     }
     catch (Exception ex)
     {
         WriteResponse(string.Empty, ex.Message);
     }
+}
+
+static async Task<OcrResult> RecognizeImageAsync(OcrEngine engine, OcrImage image)
+{
+    using var bitmap = SoftwareBitmap.CreateCopyFromBuffer(
+        image.Pixels.AsBuffer(), BitmapPixelFormat.Bgra8, image.Width, image.Height, BitmapAlphaMode.Ignore);
+    return await engine.RecognizeAsync(bitmap);
 }
 
 static IReadOnlyList<OcrEngine> GetEngines(string? language, Dictionary<string, OcrEngine?> cache)
@@ -162,7 +172,7 @@ static string BuildRecognizedText(OcrResult result)
     }
 
     return string.Join(
-        ' ',
+        '\n',
         result.Lines
             .Select(line => line.Text?.Trim())
             .Where(text => !string.IsNullOrWhiteSpace(text)));
@@ -194,10 +204,8 @@ static int ScoreOcrText(string text)
     return (lettersOrDigits * 20) + trimmed.Length - (other * 8);
 }
 
-static IReadOnlyList<OcrImage> PrepareOcrCandidates(byte[] source, int width, int height)
-{
-    var candidates = new List<OcrImage>
-    {
+static IReadOnlyList<OcrImage> PrepareOcrCandidates(byte[] source, int width, int height) =>
+    [
         PrepareOcrPixels(source, width, height, OcrPixelMode.Preserve, out var preserveWidth, out var preserveHeight)
             .ToImage(preserveWidth, preserveHeight, width, height),
         PrepareOcrPixels(source, width, height, OcrPixelMode.Grayscale, out var grayscaleWidth, out var grayscaleHeight)
@@ -208,16 +216,46 @@ static IReadOnlyList<OcrImage> PrepareOcrCandidates(byte[] source, int width, in
             .ToImage(thresholdWidth, thresholdHeight, width, height),
         PrepareOcrPixels(source, width, height, OcrPixelMode.AutoInvertThreshold, out var invertWidth, out var invertHeight)
             .ToImage(invertWidth, invertHeight, width, height)
-    };
+    ];
 
-    // Isolated HUD glyphs (often <80px) rarely OCR alone; repeat them as a short "word".
-    if (Math.Max(width, height) < 120)
+// If single crops all return empty, a recognizer may still read isolated glyphs with more context.
+// Copies are only used to confirm a reading within one crop, never as the returned text or coordinates.
+static async Task<OcrTextBoxResponse?> RecognizeTinyCropAsync(IReadOnlyList<OcrEngine> engines, byte[] source, int width, int height)
+{
+    foreach (var invert in new[] { false, true })
     {
-        candidates.Add(PrepareGlyphBanner(source, width, height, invert: false));
-        candidates.Add(PrepareGlyphBanner(source, width, height, invert: true));
+        var banner = PrepareGlyphBanner(source, width, height, invert);
+        foreach (var engine in engines)
+        {
+            var result = await RecognizeImageAsync(engine, banner);
+            if (ReadAgreedGlyphBox(result, banner, width, height) is { } box)
+            {
+                return box;
+            }
+        }
     }
 
-    return candidates;
+    return null;
+}
+
+static OcrTextBoxResponse? ReadAgreedGlyphBox(OcrResult result, OcrImage banner, int width, int height)
+{
+    var readings = new List<OcrTextBoxResponse>();
+    var copyWidth = width * banner.Scale;
+    for (var left = banner.Padding; left + copyWidth <= banner.Width - banner.Padding; left += banner.CopyStride)
+    {
+        var rows = result.Lines.Select(line => line.Words.Where(word => word.BoundingRect.X >= left
+            && word.BoundingRect.X + word.BoundingRect.Width <= left + copyWidth).ToArray())
+            .Where(row => row.Length != 0).ToArray();
+        var text = string.Join('\n', rows.Select(row => string.Join(' ', row.Select(word => word.Text))).Where(row => !string.IsNullOrWhiteSpace(row)));
+        if (text.Any(char.IsLetterOrDigit))
+        {
+            readings.Add(ProjectBox(text, rows.SelectMany(row => row).ToArray(), banner, width, height, left));
+        }
+    }
+
+    return readings.GroupBy(reading => reading.Text, StringComparer.OrdinalIgnoreCase)
+        .FirstOrDefault(group => group.Count() >= 2)?.First();
 }
 
 static OcrImage PrepareGlyphBanner(byte[] source, int width, int height, bool invert)
@@ -270,8 +308,7 @@ static OcrImage PrepareGlyphBanner(byte[] source, int width, int height, bool in
         }
     }
 
-    // Scale metadata maps banner hits back roughly to the original crop center.
-    return new OcrImage(output, bannerWidth, bannerHeight, Math.Max(1, contentWidth / Math.Max(1, width)), Margin);
+    return new OcrImage(output, bannerWidth, bannerHeight, contentWidth / width, Margin, contentWidth + Gap);
 }
 
 static IReadOnlyList<OcrTextBoxResponse> BuildOcrBoxes(
@@ -300,22 +337,23 @@ static IReadOnlyList<OcrTextBoxResponse> BuildOcrBoxes(
     void AddBox(string? text, IReadOnlyList<OcrWord> words)
     {
         if (string.IsNullOrWhiteSpace(text) || words.Count == 0) return;
-        var left = words.Min(word => word.BoundingRect.X);
-        var top = words.Min(word => word.BoundingRect.Y);
-        var right = words.Max(word => word.BoundingRect.X + word.BoundingRect.Width);
-        var bottom = words.Max(word => word.BoundingRect.Y + word.BoundingRect.Height);
-
-        var sourceLeft = Math.Clamp((int)Math.Floor((left - image.Padding) / image.Scale), 0, sourceWidth - 1);
-        var sourceTop = Math.Clamp((int)Math.Floor((top - image.Padding) / image.Scale), 0, sourceHeight - 1);
-        var sourceRight = Math.Clamp((int)Math.Ceiling((right - image.Padding) / image.Scale), sourceLeft + 1, sourceWidth);
-        var sourceBottom = Math.Clamp((int)Math.Ceiling((bottom - image.Padding) / image.Scale), sourceTop + 1, sourceHeight);
-        boxes.Add(new OcrTextBoxResponse(
-            text.Trim(),
-            sourceLeft,
-            sourceTop,
-            sourceRight - sourceLeft,
-            sourceBottom - sourceTop));
+        boxes.Add(ProjectBox(text.Trim(), words, image, sourceWidth, sourceHeight, image.Padding));
     }
+}
+
+static OcrTextBoxResponse ProjectBox(string text, IReadOnlyList<OcrWord> words, OcrImage image,
+    int sourceWidth, int sourceHeight, int horizontalOrigin)
+{
+    var left = words.Min(word => word.BoundingRect.X);
+    var top = words.Min(word => word.BoundingRect.Y);
+    var right = words.Max(word => word.BoundingRect.X + word.BoundingRect.Width);
+    var bottom = words.Max(word => word.BoundingRect.Y + word.BoundingRect.Height);
+
+    var sourceLeft = Math.Clamp((int)Math.Floor((left - horizontalOrigin) / image.Scale), 0, sourceWidth - 1);
+    var sourceTop = Math.Clamp((int)Math.Floor((top - image.Padding) / image.Scale), 0, sourceHeight - 1);
+    var sourceRight = Math.Clamp((int)Math.Ceiling((right - horizontalOrigin) / image.Scale), sourceLeft + 1, sourceWidth);
+    var sourceBottom = Math.Clamp((int)Math.Ceiling((bottom - image.Padding) / image.Scale), sourceTop + 1, sourceHeight);
+    return new OcrTextBoxResponse(text, sourceLeft, sourceTop, sourceRight - sourceLeft, sourceBottom - sourceTop);
 }
 
 static byte[] PrepareOcrPixels(byte[] source, int width, int height, OcrPixelMode mode, out int preparedWidth, out int preparedHeight)
@@ -372,15 +410,7 @@ static byte[] PrepareOcrPixels(byte[] source, int width, int height, OcrPixelMod
             var b = source[sourceIndex];
             var g = source[sourceIndex + 1];
             var r = source[sourceIndex + 2];
-            var a = source[sourceIndex + 3];
-
-            if (a < 255)
-            {
-                b = (byte)((b * a + 255 * (255 - a)) / 255);
-                g = (byte)((g * a + 255 * (255 - a)) / 255);
-                r = (byte)((r * a + 255 * (255 - a)) / 255);
-            }
-
+            // The screenshot protocol carries opaque screen colors. The fourth DIB byte is unused.
             var luma = (r * 299 + g * 587 + b * 114) / 1000;
             byte targetB;
             byte targetG;
@@ -408,8 +438,8 @@ static byte[] PrepareOcrPixels(byte[] source, int width, int height, OcrPixelMod
             else
             {
                 // Prefer Otsu for soft/antialiased game fonts; fall back near old fixed cutoff.
-                var cutoff = stretchSpan < 40 ? 210 : otsuThreshold;
-                var value = (byte)(luma < cutoff ? 0 : 255);
+                var dark = stretchSpan < 40 ? luma < 210 : luma <= otsuThreshold;
+                var value = (byte)(dark ? 0 : 255);
                 if (shouldInvert)
                 {
                     value = (byte)(255 - value);
@@ -562,7 +592,7 @@ internal enum OcrPixelMode
     AutoInvertThreshold
 }
 
-internal sealed record OcrImage(byte[] Pixels, int Width, int Height, int Scale, int Padding);
+internal sealed record OcrImage(byte[] Pixels, int Width, int Height, int Scale, int Padding, int CopyStride = 0);
 
 internal static class OcrImageExtensions
 {

@@ -29,6 +29,8 @@ public sealed record OcrRecognitionResult(
 
 public sealed class PaddleOcrBridge : IDisposable
 {
+    private static readonly Regex SpacedDigitSequence = new(
+        @"(?<![0-9])[0-9](?:[\p{Zs}\t]+[0-9])+(?![0-9])", RegexOptions.CultureInvariant);
     private Process? ocrProcess;
     private readonly string executablePath;
     private readonly string modelDir;
@@ -303,16 +305,14 @@ public sealed class PaddleOcrBridge : IDisposable
         if (useRegex)
         {
             return RegexMatches(recognizedText, expectedText)
-                || RegexMatches(NormalizeOcrText(recognizedText), expectedText);
+                || (expectedText.All(char.IsAsciiDigit)
+                    ? NumericTextMatches(recognizedText, expectedText, contains: true)
+                    : RegexMatches(NormalizeOcrText(recognizedText), expectedText));
         }
 
         if (IsNumericTarget(expectedText))
         {
-            var readDigits = NormalizeNumericOcrText(recognizedText);
-            var targetDigits = NormalizeNumericOcrText(expectedText);
-            return contains
-                ? readDigits.Contains(targetDigits, StringComparison.Ordinal)
-                : readDigits.Equals(targetDigits, StringComparison.Ordinal);
+            return NumericTextMatches(recognizedText, expectedText, contains);
         }
 
         if (contains
@@ -338,8 +338,17 @@ public sealed class PaddleOcrBridge : IDisposable
         return Similarity(recognized, expected) >= 0.78;
     }
 
-    public static bool IsNumericTarget(string text) => !string.IsNullOrWhiteSpace(text)
-        && text.All(ch => char.IsDigit(ch) || char.IsWhiteSpace(ch));
+    public static bool IsNumericTarget(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!Rune.IsDigit(rune) && !Rune.IsWhiteSpace(rune)) return false;
+        }
+
+        return true;
+    }
 
     public static bool IsValidRegex(string pattern, out string? error)
     {
@@ -686,15 +695,35 @@ public sealed class PaddleOcrBridge : IDisposable
         return builder.ToString();
     }
 
-    private static string NormalizeNumericOcrText(string value)
+    private static bool NumericTextMatches(string recognizedText, string expectedText, bool contains)
+    {
+        var reading = NormalizeOcrDigits(recognizedText).Trim();
+        var target = string.Concat(NormalizeOcrDigits(expectedText).Where(char.IsAsciiDigit));
+        if (contains ? reading.Contains(target, StringComparison.Ordinal) : reading.Equals(target, StringComparison.Ordinal))
+            return true;
+
+        // OCR can spell a single number as separate digits. Compare the whole spaced sequence and
+        // keep multi-digit groups separate so repeated readings such as "54 54" cannot create "45".
+        foreach (Match sequence in SpacedDigitSequence.Matches(reading))
+        {
+            if ((contains || sequence.Length == reading.Length)
+                && string.Concat(sequence.Value.Where(char.IsAsciiDigit)).Equals(target, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeOcrDigits(string value)
     {
         var builder = new StringBuilder(value.Length);
-        foreach (var ch in value)
+        foreach (var rune in value.EnumerateRunes())
         {
-            if (!char.IsWhiteSpace(ch))
-            {
-                builder.Append(char.IsDigit(ch) ? (char)('0' + (int)char.GetNumericValue(ch)) : ch);
-            }
+            if (Rune.IsDigit(rune)) builder.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
+            else if (rune.IsBmp) builder.Append((char)rune.Value);
+            else builder.Append(rune.ToString());
         }
 
         return builder.ToString();

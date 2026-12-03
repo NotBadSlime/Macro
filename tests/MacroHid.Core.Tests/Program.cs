@@ -3588,16 +3588,33 @@ static void OcrTextMatchingToleratesShortChineseRecognitionMisses()
 static void NumericOcrGateRequiresFullTarget()
 {
     const string expected = "45";
-    string[] readings = ["00 59", "00 0 0 00", "4", "5", "54", "4.5", "00 45"];
+    string[] readings =
+    [
+        "00 59", "00 0 0 00", "4", "5", "54", "00:54", "54 54", "54 54 54", "５４ ５４",
+        "5 4 5 4 5 4", "5\t4\t5\t4", "1 4 5", "4 5 6", "4 50", "4\r\n5", "4\u20285", "4.5",
+        "00 45"
+    ];
     foreach (var wrong in readings[..^1])
     {
         Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, contains: true));
         Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, contains: false));
+        Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, useRegex: true));
     }
 
-    Assert.True(PaddleOcrBridge.TextMatches("４ ５", expected, contains: false));
-    Assert.False(PaddleOcrBridge.TextMatches("00 45", expected, contains: false));
-    Assert.True(PaddleOcrBridge.TextMatches("00:45", expected, contains: true));
+    foreach (var reading in new[] { "45", "4 5", "４ ５", "𝟜\t𝟝" })
+    {
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, contains: true));
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, contains: false));
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, useRegex: true));
+    }
+
+    foreach (var reading in new[] { "00 45", "00:45", "00 4 5", "145" })
+    {
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(reading, expected, contains: false));
+    }
+
+    Assert.True(PaddleOcrBridge.TextMatches("45", "𝟜𝟝", contains: false));
 
     const long frequency = 1_000_000;
     var clock = new FakeHighResolutionClock(frequency);
