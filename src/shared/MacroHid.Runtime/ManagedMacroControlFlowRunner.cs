@@ -270,10 +270,10 @@ internal sealed class ManagedMacroControlFlowRunner
 
                 case MouseMoveStep move:
                     var moveOrigin = elapsedTicks;
-                    foreach (var slice in MouseMoveSmoothing.Split(move.Mode, move.X, move.Y, move.Duration))
+                    foreach (var slice in MouseMoveSmoothing.Split(move))
                     {
                         elapsedTicks = moveOrigin + ToTicks(slice.Offset, qpcFrequency);
-                        Submit(new MouseMoveInputAction(slice.Mode, slice.X, slice.Y, move.Buttons));
+                        Submit(slice.ToInputAction(move.Buttons));
                     }
 
                     var moveEnd = moveOrigin + ToTicks(move.Duration, qpcFrequency);

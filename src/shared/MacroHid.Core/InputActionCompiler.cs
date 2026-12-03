@@ -15,7 +15,10 @@ public sealed record MouseMoveInputAction(
     MouseMoveMode Mode,
     int X,
     int Y,
-    MouseButton Buttons = MouseButton.None) : InputAction;
+    MouseButton Buttons = MouseButton.None) : InputAction
+{
+    public bool PreservePath { get; init; }
+}
 
 public sealed record MouseButtonInputAction(
     MouseButton Button,
@@ -191,7 +194,7 @@ public static class InputActionCompiler
         ref long elapsedTicks)
     {
         var origin = elapsedTicks;
-        foreach (var slice in MouseMoveSmoothing.Split(step.Mode, step.X, step.Y, step.Duration))
+        foreach (var slice in MouseMoveSmoothing.Split(step))
         {
             var sliceTicks = ToTicks(slice.Offset, qpcFrequency);
             if (elapsedTicks < origin + sliceTicks)
@@ -202,7 +205,7 @@ public static class InputActionCompiler
             Schedule(
                 pressGaps,
                 actions,
-                new MouseMoveInputAction(slice.Mode, slice.X, slice.Y, step.Buttons),
+                slice.ToInputAction(step.Buttons),
                 startTick,
                 step,
                 ref elapsedTicks);

@@ -109,12 +109,7 @@ internal static class BackgroundWindowInput
     {
         if (action.Mode == MouseMoveMode.Relative)
         {
-            EnsureTargetForeground();
-            foreach (var slice in MouseMoveSmoothing.Split(action.Mode, action.X, action.Y, TimeSpan.Zero))
-            {
-                PostRelativeSlice(slice.X, slice.Y);
-            }
-
+            PostRelativeMove(action);
             return;
         }
 
@@ -123,25 +118,26 @@ internal static class BackgroundWindowInput
         PostMouseMove();
     }
 
-    private static void PostRelativeSlice(int dx, int dy)
+    private static void PostRelativeMove(MouseMoveInputAction action)
     {
+        EnsureTargetForeground();
         var window = RequireTarget();
         var cursor = BackgroundWindowSession.Cursor;
-        var nextX = cursor.X + dx;
-        var nextY = cursor.Y + dy;
-        if (WouldOverflowPostedCoordinate(nextX) || WouldOverflowPostedCoordinate(nextY))
+        var nextX = (long)cursor.X + action.X;
+        var nextY = (long)cursor.Y + action.Y;
+        if (!action.PreservePath && (WouldOverflowPostedCoordinate(nextX) || WouldOverflowPostedCoordinate(nextY)))
         {
-            nextX = (window.ClientWidth / 2) + dx;
-            nextY = (window.ClientHeight / 2) + dy;
+            nextX = window.ClientWidth / 2L + action.X;
+            nextY = window.ClientHeight / 2L + action.Y;
         }
 
-        BackgroundWindowSession.MoveCursor(nextX, nextY, clampToClient: false);
+        // Posted coordinates are signed 16-bit. The injected relative movement still uses the full delta.
+        BackgroundWindowSession.MoveCursor(
+            (int)Math.Clamp(nextX, short.MinValue, short.MaxValue),
+            (int)Math.Clamp(nextY, short.MinValue, short.MaxValue),
+            clampToClient: false);
         PostMouseMove();
-        InjectRelativeHardware(dx, dy);
-        if (BackgroundWindowSession.TestPost is null)
-        {
-            Thread.Sleep(8);
-        }
+        InjectRelativeHardware(action);
     }
 
     private static void PostMouseMove()
@@ -155,7 +151,7 @@ internal static class BackgroundWindowInput
             activate: false);
     }
 
-    private static bool WouldOverflowPostedCoordinate(int value)
+    private static bool WouldOverflowPostedCoordinate(long value)
     {
         return value < short.MinValue + 1 || value > short.MaxValue - 1;
     }
@@ -288,29 +284,34 @@ internal static class BackgroundWindowInput
         InjectPrepared([new MouseButtonInputAction(button, kind)]);
     }
 
-    private static void InjectRelativeHardware(int dx, int dy)
+    private static void InjectRelativeHardware(MouseMoveInputAction action)
     {
         if (BackgroundWindowSession.TestPost is not null)
         {
-            BackgroundWindowSession.TestInjectRelative?.Invoke(dx, dy);
+            BackgroundWindowSession.TestInjectRelative?.Invoke(action.X, action.Y);
             return;
         }
 
-        EnsureTargetForeground();
+        if (action.PreservePath)
+        {
+            InjectPrepared([action]);
+            return;
+        }
+
         EnsureSystemCursorInClient();
-        if (MouseCursorUnclip.WouldLeaveMovementBounds(dx, dy)
+        if (MouseCursorUnclip.WouldLeaveMovementBounds(action.X, action.Y)
             && (BackgroundWindowSession.HeldButtons & MouseButton.Left) != 0)
         {
             InjectPrepared([new MouseButtonInputAction(MouseButton.Left, ButtonActionKind.Up)]);
-            MouseCursorUnclip.RecenterIfNeeded(dx, dy);
+            MouseCursorUnclip.RecenterIfNeeded(action.X, action.Y);
             InjectPrepared([new MouseButtonInputAction(MouseButton.Left, ButtonActionKind.Down)]);
         }
         else
         {
-            MouseCursorUnclip.RecenterIfNeeded(dx, dy);
+            MouseCursorUnclip.RecenterIfNeeded(action.X, action.Y);
         }
 
-        InjectPrepared([new MouseMoveInputAction(MouseMoveMode.Relative, dx, dy)]);
+        InjectPrepared([action]);
     }
 
     private static void EnsureSystemCursorInClient()

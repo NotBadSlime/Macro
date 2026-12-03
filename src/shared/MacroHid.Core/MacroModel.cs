@@ -336,7 +336,11 @@ public sealed record MouseMoveStep(
     int X,
     int Y,
     TimeSpan Duration,
-    MouseButton Buttons = MouseButton.None) : MacroStep;
+    MouseButton Buttons = MouseButton.None) : MacroStep
+{
+    /// <summary>Opt into a smooth relative path, with the signed maximum offset from the straight line.</summary>
+    public int? CurveOffset { get; init; }
+}
 
 public sealed record MouseButtonStep(
     MouseButton Button,

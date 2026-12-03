@@ -17,7 +17,10 @@ public readonly record struct SendInputPacket(
     int MouseX,
     int MouseY,
     uint MouseData,
-    ushort ScanCode = 0);
+    ushort ScanCode = 0)
+{
+    internal bool PreserveMousePath { get; init; }
+}
 
 public static class SendInputEncoder
 {
@@ -105,7 +108,10 @@ public static class SendInputEncoder
             }
         }
 
-        return [new SendInputPacket(SendInputPacketKind.Mouse, 0, flags, x, y, 0)];
+        return [new SendInputPacket(SendInputPacketKind.Mouse, 0, flags, x, y, 0)
+        {
+            PreserveMousePath = action.Mode == MouseMoveMode.Relative && action.PreservePath
+        }];
     }
 
     private static IReadOnlyList<SendInputPacket> EncodeMouseButton(MouseButtonInputAction action)

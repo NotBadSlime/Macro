@@ -532,7 +532,7 @@ public sealed class StepDisplayItem : INotifyPropertyChanged
             KeyStep key => new StepDisplayItem(index, path, "🔤", GetKeyIndicator(key), DescribeKey(key), FormatDuration(key.Hold), GreenBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.Keyboard),
             TextStep text => new StepDisplayItem(index, path, "📝", "", $"文本: \"{TrimText(text.Text)}\"", "", BlueBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.Text),
             CommentStep comment => new StepDisplayItem(index, path, "💬", "", $"注释: {TrimText(comment.Text)}", "", GrayBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.Comment),
-            MouseMoveStep move => new StepDisplayItem(index, path, "🖱", "↗", $"移动 ({move.X}, {move.Y})", FormatDuration(move.Duration), OrangeBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.MouseMove),
+            MouseMoveStep move => new StepDisplayItem(index, path, "🖱", "↗", $"移动 ({move.X}, {move.Y})", FormatMouseMoveTiming(move), OrangeBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.MouseMove),
             MouseButtonStep button => new StepDisplayItem(index, path, "🖱", GetMouseIndicator(button), DescribeMouseButton(button), FormatDuration(button.Hold), OrangeBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.MouseButton),
             MouseWheelStep wheel => new StepDisplayItem(index, path, "🖱", "⟳", $"滚轮 V={wheel.Vertical} H={wheel.Horizontal}", "", BlueBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.MouseWheel),
             WindowActivateStep window => new StepDisplayItem(
@@ -797,6 +797,14 @@ public sealed class StepDisplayItem : INotifyPropertyChanged
     {
         if (duration <= TimeSpan.Zero) return "";
         return duration.TotalSeconds >= 1 ? $"{duration.TotalSeconds:0.###}s" : $"{duration.TotalMilliseconds:0.###}ms";
+    }
+
+    private static string FormatMouseMoveTiming(MouseMoveStep move)
+    {
+        var duration = FormatDuration(move.Duration);
+        return move.Mode == MouseMoveMode.Relative && move.Duration > TimeSpan.Zero && move.CurveOffset.HasValue
+            ? $"{duration} · {LocalizationService.Get("MouseMoveSmoothPath")}"
+            : duration;
     }
 
     private static string FormatWait(WaitStep wait)

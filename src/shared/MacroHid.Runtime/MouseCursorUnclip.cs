@@ -3,6 +3,8 @@ namespace MacroHid.Runtime;
 internal static class MouseCursorUnclip
 {
     private const int EdgeMargin = 16;
+    // Application-defined mouse metadata. Matches PreservePathExtraInfo in NativePlayback.cpp.
+    internal const uint PreservePathExtraInfo = 0x4D485350;
 
     public static bool WouldLeaveMovementBounds(int dx, int dy) =>
         TryGetMove(dx, dy, out _, out _, out _, out _, out var leaves) && leaves;
@@ -19,11 +21,12 @@ internal static class MouseCursorUnclip
         RuntimeNativeMethods.SetCursorPos(left + width / 2, top + height / 2);
     }
 
-    public static bool IsRelativeMouse(NativeInput input)
+    public static bool RequiresRecenter(NativeInput input)
     {
         return input.Type == RuntimeNativeMethods.InputMouse
             && (input.Union.Mouse.Flags & RuntimeNativeMethods.MouseEventFMove) != 0
-            && (input.Union.Mouse.Flags & RuntimeNativeMethods.MouseEventFAbsolute) == 0;
+            && (input.Union.Mouse.Flags & RuntimeNativeMethods.MouseEventFAbsolute) == 0
+            && input.Union.Mouse.ExtraInfo != new UIntPtr(PreservePathExtraInfo);
     }
 
     private static bool TryGetMove(int dx, int dy, out int left, out int top, out int width, out int height, out bool leaves)
@@ -36,8 +39,8 @@ internal static class MouseCursorUnclip
             return false;
         }
 
-        var nextX = point.X + dx;
-        var nextY = point.Y + dy;
+        var nextX = (long)point.X + dx;
+        var nextY = (long)point.Y + dy;
         leaves = nextX < left + EdgeMargin
             || nextX > left + width - 1 - EdgeMargin
             || nextY < top + EdgeMargin
