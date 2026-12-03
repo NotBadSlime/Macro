@@ -531,6 +531,12 @@
   <data name="ConditionStepRangeUnlimited" xml:space="preserve"><value>（不限）</value></data>
   <data name="ConditionStepRangeOrTimeHint" xml:space="preserve"><value>可留空。与时间范围满足其一即监视；选择时左侧对应步骤会变红。</value></data>
   <data name="ConditionRegionTitle" xml:space="preserve"><value>屏幕区域</value></data>
+  <data name="ConditionOcrEmpty" xml:space="preserve"><value>空</value></data>
+  <data name="ConditionOcrMatched" xml:space="preserve"><value>匹配</value></data>
+  <data name="ConditionOcrNotMatched" xml:space="preserve"><value>未匹配</value></data>
+  <data name="ConditionOcrResult" xml:space="preserve"><value>OCR {0} · {1} · 识别文字：{2} · 期望文字：{3}</value></data>
+  <data name="ConditionOcrSinglePixelRegion" xml:space="preserve"><value>OCR 选区只有 1×1 像素。请重新框选包含文字的区域。</value></data>
+  <data name="ConditionOcrFailedResult" xml:space="preserve"><value>OCR {0} · 识别失败（{1}） · 识别文字：{2}</value></data>
   <data name="PickScreenRegion" xml:space="preserve"><value>选择区域</value></data>
   <data name="ConditionRegionSinglePixelMode" xml:space="preserve"><value>单像素</value></data>
   <data name="ConditionRegionTopLeft" xml:space="preserve"><value>左上角</value></data>

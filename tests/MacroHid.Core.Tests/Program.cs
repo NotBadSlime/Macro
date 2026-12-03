@@ -227,6 +227,8 @@ var tests = new (string Name, Action Body)[]
     ("Pixel conditions match expected colors within tolerance", PixelConditionsMatchWithinTolerance),
     ("Composite condition evaluator handles all supported matcher types", CompositeConditionEvaluatorHandlesAllSupportedMatcherTypes),
     ("OCR text matching tolerates short Chinese recognition misses", OcrTextMatchingToleratesShortChineseRecognitionMisses),
+    ("Numeric OCR gate requires the full expected digits before running its actions", NumericOcrGateRequiresFullTarget),
+    ("OCR reports a one-pixel region without starting recognition", OcrRejectsSinglePixelRegion),
     ("OCR text matching supports safe regex and text box coordinates", OcrTextMatchingSupportsSafeRegexAndTextBoxCoordinates),
     ("OCR text extraction handles mixed and nonnumeric UIDs", OcrTextExtractionHandlesMixedAndNonnumericUids),
     ("Window activation matcher normalizes process names and title regex", WindowActivationMatcherNormalizesProcessNamesAndTitleRegex),
@@ -3581,6 +3583,46 @@ static void OcrTextMatchingToleratesShortChineseRecognitionMisses()
     Assert.True(PaddleOcrBridge.TextMatches("已停止", "停止", contains: true));
     Assert.False(PaddleOcrBridge.TextMatches("开始", "停止", contains: true));
     Assert.False(PaddleOcrBridge.TextMatches(string.Empty, "停止", contains: true));
+}
+
+static void NumericOcrGateRequiresFullTarget()
+{
+    const string expected = "45";
+    string[] readings = ["00 59", "00 0 0 00", "4", "5", "54", "4.5", "00 45"];
+    foreach (var wrong in readings[..^1])
+    {
+        Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, contains: false));
+    }
+
+    Assert.True(PaddleOcrBridge.TextMatches("４ ５", expected, contains: false));
+    Assert.False(PaddleOcrBridge.TextMatches("00 45", expected, contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("00:45", expected, contains: true));
+
+    const long frequency = 1_000_000;
+    var clock = new FakeHighResolutionClock(frequency);
+    var delay = new ImmediatePlaybackDelayStrategy(clock);
+    var matcher = new TextMatcher(ScreenRegion.FromRect(10, 20, 90, 50), expected, Contains: true);
+    var gate = new ConditionalDirective("ocr-gate", "45", -1, -1, matcher,
+        [new KeyStep(KeyActionKind.Down, HidKey.W, HidModifier.None, TimeSpan.Zero)], ExecutionMode: ConditionExecutionMode.GateMainSequence);
+    var evaluator = new ScriptedConditionEvaluator(readings.Select(reading =>
+        PaddleOcrBridge.TextMatches(reading, matcher.ExpectedText, matcher.Contains, matcher.UseRegex)));
+    var passedAtPoll = new List<int>();
+    Assert.True(MacroPlaybackExecutor.WaitForStartupGatesSequentially([gate], evaluator, clock, delay,
+        frequency, CancellationToken.None, _ => passedAtPoll.Add(evaluator.EvaluateCount), pollInterval: TimeSpan.FromMilliseconds(1)));
+    Assert.Equal(readings.Length, passedAtPoll.Single());
+}
+
+static void OcrRejectsSinglePixelRegion()
+{
+    // Use an existing executable path so the request would try to capture if the size guard failed.
+    using var bridge = new PaddleOcrBridge(Environment.ProcessPath ?? throw new InvalidOperationException("Missing test process path"));
+    var region = ScreenRegion.FromSinglePixel(0, 0);
+    var result = bridge.RecognizeWithDiagnosticsAsync(region, "ch").GetAwaiter().GetResult();
+    Assert.False(result.Success);
+    Assert.Equal(region, result.Region);
+    Assert.Equal("ch", result.Language);
+    Assert.Contains("1×1", result.Error ?? string.Empty);
 }
 
 static void OcrTextMatchingSupportsSafeRegexAndTextBoxCoordinates()

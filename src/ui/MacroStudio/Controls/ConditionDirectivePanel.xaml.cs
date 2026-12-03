@@ -26,6 +26,7 @@ public partial class ConditionDirectivePanel : UserControl
     private IReadOnlyList<StepChoice> stepChoices = [];
     private MacroEditorState? editorState;
     private int selectedIndex = -1;
+    private OcrRecognitionResult? selectedOcrResult;
     private bool loadingEditor;
     private bool conditionBoxSelectionActive;
     private bool suppressConditionSelectionChanged;
@@ -344,6 +345,7 @@ public partial class ConditionDirectivePanel : UserControl
 
     public void LoadConditions(IReadOnlyList<ConditionalDirective>? directives, bool preserveSelection = false)
     {
+        if (!preserveSelection) ClearOcrStatus();
         var selectedId = preserveSelection && TryGetSelectedCondition(out _, out var selected)
             ? selected.Id
             : null;
@@ -413,6 +415,7 @@ public partial class ConditionDirectivePanel : UserControl
         }
 
         UpdateRecordingButtonState();
+        RefreshOcrStatus();
 
         EmptyConditionHintText.Visibility = items.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
     }
@@ -580,6 +583,7 @@ public partial class ConditionDirectivePanel : UserControl
             EditorBorder.Visibility = Visibility.Collapsed;
             EditorGrid.Visibility = Visibility.Collapsed;
             ThenActionSequence.SetSteps([]);
+            ClearOcrStatus();
             ConditionSelectionChanged?.Invoke(this, new ConditionSelectionChangedEventArgs(-1, null));
         }
     }
@@ -1200,6 +1204,7 @@ public partial class ConditionDirectivePanel : UserControl
 
         ThenActionSequence.SetSteps(cond.ThenSteps);
         loadingEditor = false;
+        RefreshOcrStatus();
     }
 
     private void UpdateTypeVisibility(string type)
@@ -1852,11 +1857,74 @@ public partial class ConditionDirectivePanel : UserControl
 
     private void UpdateOcrStatus(OcrRecognitionResult result)
     {
-        var recognizedText = OcrDisplayText.Format(result);
-        var displayText = string.IsNullOrWhiteSpace(recognizedText) ? "空" : recognizedText;
-        OcrStatusText.Text = result.Success
-            ? $"OCR {result.BackendName}: recognizedText={displayText}"
-            : $"OCR {result.BackendName}: {result.Error ?? "recognition empty"}; recognizedText={displayText}";
+        if (GetSelectedOcrMatcher(result) is not { } matcher)
+        {
+            return;
+        }
+
+        selectedOcrResult = result;
+        ShowOcrStatus(result, matcher);
+    }
+
+    private TextMatcher? GetSelectedOcrMatcher(OcrRecognitionResult result)
+        => TryGetSelectedCondition(out _, out var directive)
+            && directive.Condition is TextMatcher matcher
+            && matcher.Region == result.Region
+            && (matcher.Region.Width > 1 || matcher.Region.Height > 1)
+            && string.Equals(matcher.Language, result.Language, StringComparison.Ordinal)
+                ? matcher
+                : null;
+
+    private void RefreshOcrStatus()
+    {
+        if (TryGetSelectedCondition(out _, out var directive) && directive.Condition is TextMatcher matcher
+            && matcher.Region.Width == 1 && matcher.Region.Height == 1)
+        {
+            selectedOcrResult = null;
+            OcrStatusText.Text = LocalizationService.Get("ConditionOcrSinglePixelRegion");
+            return;
+        }
+
+        if (selectedOcrResult is not { } result)
+        {
+            OcrStatusText.Text = PaddleOcrBridge.DefaultStatusText;
+            return;
+        }
+
+        if (GetSelectedOcrMatcher(result) is { } selectedMatcher)
+        {
+            ShowOcrStatus(result, selectedMatcher);
+        }
+        else
+        {
+            ClearOcrStatus();
+        }
+    }
+
+    private void ClearOcrStatus()
+    {
+        selectedOcrResult = null;
+        OcrStatusText.Text = PaddleOcrBridge.DefaultStatusText;
+    }
+
+    private void ShowOcrStatus(OcrRecognitionResult result, TextMatcher matcher)
+    {
+        var recognizedText = PaddleOcrBridge.IsNumericTarget(matcher.ExpectedText)
+            ? OcrDisplayText.Format(result with { Boxes = null })
+            : OcrDisplayText.Format(result);
+        var displayText = string.IsNullOrWhiteSpace(recognizedText)
+            ? LocalizationService.Get("ConditionOcrEmpty")
+            : recognizedText;
+        if (!result.Success)
+        {
+            var error = result.Error ?? LocalizationService.Get("ConditionOcrEmpty");
+            OcrStatusText.Text = LocalizationService.Format("ConditionOcrFailedResult", result.BackendName, error, displayText);
+            return;
+        }
+
+        var matches = PaddleOcrBridge.TextMatches(result.Text, matcher.ExpectedText, matcher.Contains, matcher.UseRegex);
+        var verdict = LocalizationService.Get(matches ? "ConditionOcrMatched" : "ConditionOcrNotMatched");
+        OcrStatusText.Text = LocalizationService.Format("ConditionOcrResult", result.BackendName, verdict, displayText, matcher.ExpectedText);
     }
 
     private void OnThenActionSequenceStepsChanged()

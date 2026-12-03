@@ -811,6 +811,12 @@
   <data name="ConditionStepRangeUnlimited" xml:space="preserve"><value>(Any)</value></data>
   <data name="ConditionStepRangeOrTimeHint" xml:space="preserve"><value>Optional. Watches when either the step range or the time range matches. Selected steps highlight in red.</value></data>
   <data name="ConditionRegionTitle" xml:space="preserve"><value>Screen region</value></data>
+  <data name="ConditionOcrEmpty" xml:space="preserve"><value>Empty</value></data>
+  <data name="ConditionOcrMatched" xml:space="preserve"><value>Matched</value></data>
+  <data name="ConditionOcrNotMatched" xml:space="preserve"><value>No match</value></data>
+  <data name="ConditionOcrResult" xml:space="preserve"><value>OCR {0} · {1} · Recognized text: {2} · Expected text: {3}</value></data>
+  <data name="ConditionOcrSinglePixelRegion" xml:space="preserve"><value>The OCR area is only 1×1 pixel. Select a region that contains the text.</value></data>
+  <data name="ConditionOcrFailedResult" xml:space="preserve"><value>OCR {0} · Recognition failed ({1}) · Recognized text: {2}</value></data>
   <data name="PickScreenRegion" xml:space="preserve"><value>Pick region</value></data>
   <data name="ConditionRegionSinglePixelMode" xml:space="preserve"><value>Single pixel</value></data>
   <data name="ConditionRegionTopLeft" xml:space="preserve"><value>Top-left</value></data>

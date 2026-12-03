@@ -21,7 +21,11 @@ public sealed record OcrRecognitionResult(
     string BackendName,
     string Text,
     string? Error,
-    IReadOnlyList<OcrTextBox>? Boxes = null);
+    IReadOnlyList<OcrTextBox>? Boxes = null)
+{
+    public ScreenRegion? Region { get; init; }
+    public string? Language { get; init; }
+}
 
 public sealed class PaddleOcrBridge : IDisposable
 {
@@ -81,9 +85,12 @@ public sealed class PaddleOcrBridge : IDisposable
         string language = "ch",
         CancellationToken cancellationToken = default)
     {
+        OcrRecognitionResult Publish(OcrRecognitionResult result) =>
+            PublishRecognition(result with { Region = region, Language = language });
+
         if (!IsAvailable)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 false,
                 false,
                 "Unavailable",
@@ -91,11 +98,17 @@ public sealed class PaddleOcrBridge : IDisposable
                 "backend missing: WindowsOcrServer.exe or paddleocr\\ppocr_server.exe was not found"));
         }
 
+        if (region.Width == 1 && region.Height == 1)
+        {
+            return Publish(new OcrRecognitionResult(true, false, BackendName, string.Empty,
+                "OCR region is only 1×1 pixel"));
+        }
+
         using var frame = ScreenCaptureService.CaptureFrame(region);
         var pixels = frame.Bytes;
         if (frame.Count == 0)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -105,7 +118,7 @@ public sealed class PaddleOcrBridge : IDisposable
 
         if (ScreenCaptureService.LooksBlankOrUniform(pixels, region.Width, region.Height))
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -123,7 +136,7 @@ public sealed class PaddleOcrBridge : IDisposable
         }
         catch (Exception ex)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -133,7 +146,7 @@ public sealed class PaddleOcrBridge : IDisposable
 
         if (ocrProcess == null || ocrProcess.HasExited)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -161,7 +174,7 @@ public sealed class PaddleOcrBridge : IDisposable
         }
         catch (Exception ex)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -171,7 +184,7 @@ public sealed class PaddleOcrBridge : IDisposable
 
         if (!string.IsNullOrWhiteSpace(response.Error))
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -185,7 +198,7 @@ public sealed class PaddleOcrBridge : IDisposable
             var hint = Math.Max(region.Width, region.Height) < 120
                 ? "recognition empty (tiny/single-glyph regions often fail on Windows OCR; use pixel color or a larger text region)"
                 : "recognition empty";
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -193,7 +206,7 @@ public sealed class PaddleOcrBridge : IDisposable
                 hint));
         }
 
-        return PublishRecognition(new OcrRecognitionResult(
+        return Publish(new OcrRecognitionResult(
             true,
             true,
             BackendName,
@@ -293,6 +306,15 @@ public sealed class PaddleOcrBridge : IDisposable
                 || RegexMatches(NormalizeOcrText(recognizedText), expectedText);
         }
 
+        if (IsNumericTarget(expectedText))
+        {
+            var readDigits = NormalizeNumericOcrText(recognizedText);
+            var targetDigits = NormalizeNumericOcrText(expectedText);
+            return contains
+                ? readDigits.Contains(targetDigits, StringComparison.Ordinal)
+                : readDigits.Equals(targetDigits, StringComparison.Ordinal);
+        }
+
         if (contains
             ? recognizedText.Contains(expectedText, StringComparison.OrdinalIgnoreCase)
             : recognizedText.Equals(expectedText, StringComparison.OrdinalIgnoreCase))
@@ -315,6 +337,9 @@ public sealed class PaddleOcrBridge : IDisposable
 
         return Similarity(recognized, expected) >= 0.78;
     }
+
+    public static bool IsNumericTarget(string text) => !string.IsNullOrWhiteSpace(text)
+        && text.All(ch => char.IsDigit(ch) || char.IsWhiteSpace(ch));
 
     public static bool IsValidRegex(string pattern, out string? error)
     {
@@ -656,6 +681,20 @@ public sealed class PaddleOcrBridge : IDisposable
                 continue;
 
             builder.Append(char.ToUpperInvariant(ch));
+        }
+
+        return builder.ToString();
+    }
+
+    private static string NormalizeNumericOcrText(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var ch in value)
+        {
+            if (!char.IsWhiteSpace(ch))
+            {
+                builder.Append(char.IsDigit(ch) ? (char)('0' + (int)char.GetNumericValue(ch)) : ch);
+            }
         }
 
         return builder.ToString();
