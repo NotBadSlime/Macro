@@ -36,6 +36,17 @@ public partial class StepEditorPanel : UserControl
         FillEnumBox(MouseButtonBox, CoreMouseButton.Left);
         FillEnumBox(MouseButtonCoordinateModeBox, MouseMoveMode.Absolute);
         FillEnumBox(MoveModeBox, MouseMoveMode.Relative);
+        MoveModeBox.SelectionChanged += (_, _) => UpdateMousePathEditor();
+        MoveModeBox.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdateMousePathEditor()));
+        SmoothMousePathBox.Checked += (_, _) => UpdateMousePathEditor();
+        SmoothMousePathBox.Unchecked += (_, _) => UpdateMousePathEditor();
+        SmoothMousePathBox.Click += (_, _) =>
+        {
+            if (SmoothMousePathBox.IsChecked == true && ReadDouble(TimingMsBox.Text, 0) <= 0)
+            {
+                TimingMsBox.Text = "160";
+            }
+        };
         FillEnumBox(OcrClickMouseButtonBox, CoreMouseButton.Left);
         OcrExtractRegexBox.IsChecked = true;
         StepEditorFieldsPanel.Visibility = Visibility.Collapsed;
@@ -110,6 +121,9 @@ public partial class StepEditorPanel : UserControl
         TestOcrClickButton.Content = L("OcrClickTest");
         TimingLabelText.Text = L("MouseMoveDuration");
         MouseMoveDurationHintText.Text = L("MouseMoveDurationHint");
+        SmoothMousePathBox.Content = L("MouseMoveSmoothPath");
+        MouseCurveOffsetLabelText.Text = L("MouseMoveCurveOffset");
+        SmoothMousePathHintText.Text = L("MouseMoveSmoothPathHint");
         DelayModeLabelText.Text = L("DelayMode");
         DelayFixedLabelText.Text = L("TimingMs");
         DelayMinLabelText.Text = L("DelayMinMs");
@@ -269,6 +283,9 @@ public partial class StepEditorPanel : UserControl
                 MoveXBox.Text = move.X.ToString();
                 MoveYBox.Text = move.Y.ToString();
                 TimingMsBox.Text = FormatNumber(move.Duration.TotalMilliseconds);
+                SmoothMousePathBox.IsChecked = move.Mode == MouseMoveMode.Relative && move.CurveOffset.HasValue;
+                MouseCurveOffsetBox.Text = (move.CurveOffset ?? 0).ToString();
+                UpdateMousePathEditor();
                 break;
             case MouseWheelStep wheel:
                 WheelVerticalBox.Text = wheel.Vertical.ToString();
@@ -495,13 +512,7 @@ public partial class StepEditorPanel : UserControl
                 X = MouseButtonCoordinateEnabledBox.IsChecked == true ? ReadInt(MouseButtonXBox.Text, 0) : null,
                 Y = MouseButtonCoordinateEnabledBox.IsChecked == true ? ReadInt(MouseButtonYBox.Text, 0) : null
             },
-            MouseMoveStep move => move with
-            {
-                Mode = GetComboBoxEnum<MouseMoveMode>(MoveModeBox),
-                X = ReadInt(MoveXBox.Text, 0),
-                Y = ReadInt(MoveYBox.Text, 0),
-                Duration = TimeSpan.FromMilliseconds(ReadDouble(TimingMsBox.Text, 0))
-            },
+            MouseMoveStep move => BuildEditedMouseMoveStep(move),
             MouseWheelStep wheel => wheel with
             {
                 Vertical = ReadInt(WheelVerticalBox.Text, 0),
@@ -570,6 +581,45 @@ public partial class StepEditorPanel : UserControl
             MacroCallStep => new MacroCallStep(ReadSelectedMacroName()),
             PixelWhenStep pixel => BuildEditedPixelStep(pixel),
             _ => current
+        };
+    }
+
+    private void UpdateMousePathEditor()
+    {
+        var relative = GetComboBoxEnum<MouseMoveMode>(MoveModeBox) == MouseMoveMode.Relative;
+        var smooth = relative && SmoothMousePathBox.IsChecked == true;
+        SmoothMousePathBox.Visibility = relative ? Visibility.Visible : Visibility.Collapsed;
+        SmoothMousePathPanel.Visibility = smooth ? Visibility.Visible : Visibility.Collapsed;
+        MouseMoveDurationHintText.Visibility = smooth ? Visibility.Collapsed : Visibility.Visible;
+    }
+
+    private MouseMoveStep BuildEditedMouseMoveStep(MouseMoveStep move)
+    {
+        var mode = GetComboBoxEnum<MouseMoveMode>(MoveModeBox);
+        var duration = TimeSpan.FromMilliseconds(ReadDouble(TimingMsBox.Text, 0));
+        int? curveOffset = null;
+        if (mode == MouseMoveMode.Relative && SmoothMousePathBox.IsChecked == true)
+        {
+            if (duration <= TimeSpan.Zero)
+            {
+                throw new InvalidOperationException(L("MouseMovePathRequiresDuration"));
+            }
+
+            if (!int.TryParse(MouseCurveOffsetBox.Text, out var offset) || Math.Abs((long)offset) > MouseMoveSmoothing.MaxCurveOffset)
+            {
+                throw new InvalidOperationException(L("MouseMoveCurveOffsetInvalid"));
+            }
+
+            curveOffset = offset;
+        }
+
+        return move with
+        {
+            Mode = mode,
+            X = ReadInt(MoveXBox.Text, 0),
+            Y = ReadInt(MoveYBox.Text, 0),
+            Duration = duration,
+            CurveOffset = curveOffset
         };
     }
 

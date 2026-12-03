@@ -196,6 +196,8 @@ var tests = new (string Name, Action Body)[]
     ("Earlier precision generations keep the old press-floor timeline", EarlierGenerationsKeepTheOldPressFloorTimeline),
     ("Precision generation never changes a press below the floor into a shorter hold", EarlierGenerationsStillHonourTheHoldFloor),
     ("Relative mouse moves spread across their duration", RelativeMouseMovesSpreadAcrossTheirDuration),
+    ("Fast relative mouse moves bound simultaneous input without shifting the next action", FastRelativeMouseMovesBoundInputBursts),
+    ("Smooth relative paths preserve trajectory, timing and settings across playback paths", SmoothRelativePathsPreserveTrajectory),
     ("Playback executor keeps conditions active until iteration end", PlaybackExecutorKeepsConditionsActiveUntilIterationEnd),
     ("Playback executor runs condition then actions during long single step", PlaybackExecutorRunsConditionThenActionsDuringLongSingleStep),
     ("Playback executor waits for slow condition evaluation started inside window", PlaybackExecutorWaitsForSlowConditionEvaluationStartedInsideWindow),
@@ -258,7 +260,7 @@ var tests = new (string Name, Action Body)[]
     ("Localization resources cover playback label in three languages", LocalizationResourcesCoverPlaybackLabelInThreeLanguages),
     ("Localization resources cover macro workbench labels in three languages", LocalizationResourcesCoverMacroWorkbenchLabelsInThreeLanguages),
     ("MacroStudio manifest requests administrator by default", MacroStudioManifestRequestsAdministratorByDefault),
-    ("MacroHID Studio release version is 2.2.1", MacroHidReleaseVersionIsTwoTwoOne),
+    ("MacroHID Studio release version is 2.2.2", MacroHidReleaseVersionIsTwoTwoTwo),
     ("MacroStudio uses borderless custom window chrome", MacroStudioUsesBorderlessCustomWindowChrome),
     ("MacroStudio maximized borderless window respects taskbar work area", MacroStudioMaximizedBorderlessWindowRespectsTaskbarWorkArea),
     ("Switching screens does not minimize MacroStudio to the tray", SwitchingScreensDoesNotMinimizeMacroStudioToTheTray),
@@ -1040,7 +1042,8 @@ static void PrecisionDialogOffersEveryGeneration()
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.All[0].Id);
     Assert.True(PlaybackVersions.All[0].Folder is null);
     var ids = PlaybackVersions.All.Select(v => v.Id).ToArray();
-    Assert.Equal("2.2.1,2.0.2,2.0.1,2.0.0,1.6.0,1.5.0,1.4.1,1.4.0,1.2.0", string.Join(",", ids));
+    Assert.Equal("2.2.2,2.0.2,2.0.1,2.0.0,1.6.0,1.5.0,1.4.1,1.4.0,1.2.0", string.Join(",", ids));
+    Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.1").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.0").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.0.4").Id); // a 2.0.4 setting means the current engine
     foreach (var file in new[] { "Strings.resx", "Strings.zh-CN.resx", "Strings.zh-TW.resx" })
@@ -1255,9 +1258,8 @@ static void RelativeMouseMovesSpreadAcrossTheirDuration()
     Assert.Equal(100, flick.Sum(action => ((MouseMoveInputAction)action.Action).X));
 
     var longDrag = MouseMoveSmoothing.Split(MouseMoveMode.Relative, 2400, 0, TimeSpan.Zero);
-    Assert.True(longDrag.Count > 1);
+    Assert.Equal(8, longDrag.Count);
     Assert.Equal(2400, longDrag.Sum(slice => slice.X));
-    Assert.True(longDrag.All(slice => Math.Abs(slice.X) <= MouseMoveSmoothing.MaxDeltaPerSlice));
 
     var absolute = InputActionCompiler.Compile(
         new MacroDocument(1, "warp", [new MouseMoveStep(MouseMoveMode.Absolute, 10, 20, TimeSpan.FromMilliseconds(80))]),
@@ -1284,6 +1286,96 @@ static void RelativeMouseMovesSpreadAcrossTheirDuration()
     Assert.Equal(500, early + late);
     Assert.True(early > late);
     Assert.True(slices[0].X > slices[^1].X);
+}
+
+static void FastRelativeMouseMovesBoundInputBursts()
+{
+    const int x = 96_000;
+    const int y = -47_000;
+    const long frequency = 1_000_000;
+    var instant = CompiledPlaybackPlan.Create(new MacroDocument(1, "instant",
+        [new MouseMoveStep(MouseMoveMode.Relative, x, y, TimeSpan.Zero)]), frequency);
+    Assert.Equal(0L, instant.DurationTicks);
+    Assert.Equal(8, instant.Batches.Count);
+    Assert.True(instant.Batches.All(batch => batch.DueTick == 0));
+    Assert.Equal(8, instant.ExportNativeTimeline().Inputs.Length);
+
+    var timed = CompiledPlaybackPlan.Create(new MacroDocument(1, "timed",
+        [
+            new MouseMoveStep(MouseMoveMode.Relative, x, y, TimeSpan.FromMilliseconds(40)),
+            new KeyStep(KeyActionKind.Down, HidKey.A, HidModifier.None, TimeSpan.Zero)
+        ]), frequency);
+    var moves = timed.Batches.Where(batch => batch.DueTick < 40_000).ToArray();
+    var byTime = moves.GroupBy(batch => batch.DueTick).ToArray();
+    Assert.True(byTime.Select(group => group.Key).SequenceEqual([0L, 8_000L, 16_000L, 24_000L, 32_000L]));
+    Assert.True(byTime.All(group => group.Count() <= 4));
+    Assert.Equal(40_000L, timed.DurationTicks);
+    Assert.Equal(40_000L, timed.Batches[^1].DueTick);
+    Assert.IsType<KeyInputAction>(timed.Batches[^1].PreparedBatch.Actions.Single());
+
+    foreach (var batches in new[] { instant.Batches, moves })
+    {
+        var deltas = batches.Select(batch => Assert.IsType<MouseMoveInputAction>(batch.PreparedBatch.Actions.Single())).ToArray();
+        Assert.Equal(x, deltas.Sum(move => move.X));
+        Assert.Equal(y, deltas.Sum(move => move.Y));
+    }
+
+    var extreme = MouseMoveSmoothing.Split(MouseMoveMode.Relative, int.MinValue, int.MaxValue, TimeSpan.FromMilliseconds(40));
+    Assert.True(extreme.Count <= 20);
+    Assert.Equal((long)int.MinValue, extreme.Sum(slice => (long)slice.X));
+    Assert.Equal((long)int.MaxValue, extreme.Sum(slice => (long)slice.Y));
+}
+
+static void SmoothRelativePathsPreserveTrajectory()
+{
+    const long frequency = 1_000_000;
+    var move = new MouseMoveStep(MouseMoveMode.Relative, 6_400, 0, TimeSpan.FromMilliseconds(160)) { CurveOffset = 300 };
+    var release = new KeyStep(KeyActionKind.Up, HidKey.A, HidModifier.None, TimeSpan.Zero);
+    var document = new MacroDocument(1, "smooth path", [move, release]);
+    var samples = MouseMoveSmoothing.Split(move);
+    Assert.Equal(40, samples.Count);
+    Assert.True(samples.All(slice => slice.PreservePath && slice.X >= 0));
+    Assert.True(samples.Select(slice => slice.Offset).SequenceEqual(Enumerable.Range(1, 40).Select(i => TimeSpan.FromMilliseconds(i * 4))));
+    Assert.True(samples[0].X < samples[19].X && samples[^1].X < samples[19].X);
+    Assert.Equal(6_400, samples.Sum(slice => slice.X));
+    Assert.Equal(0, samples.Sum(slice => slice.Y));
+    Assert.Equal(300, samples.Take(20).Sum(slice => slice.Y));
+    Assert.Equal(-300, MouseMoveSmoothing.Split(move with { CurveOffset = -300 }).Take(20).Sum(slice => slice.Y));
+    Assert.True(MouseMoveSmoothing.Split(move with { CurveOffset = 0 }).All(slice => slice.Y == 0 && slice.PreservePath));
+    Assert.True(MouseMoveSmoothing.Split(move with { CurveOffset = null }).All(slice => !slice.PreservePath));
+    Assert.Equal(new MouseMoveSlice(MouseMoveMode.Absolute, move.X, move.Y, TimeSpan.Zero),
+        MouseMoveSmoothing.Split(move with { Mode = MouseMoveMode.Absolute }).Single());
+    var extreme = MouseMoveSmoothing.Split(move with { X = int.MaxValue, Y = int.MinValue, CurveOffset = int.MaxValue });
+    Assert.Equal((long)int.MaxValue, extreme.Sum(slice => (long)slice.X));
+    Assert.Equal((long)int.MinValue, extreme.Sum(slice => (long)slice.Y));
+
+    Assert.Equal(move, Assert.IsType<MouseMoveStep>(McrxParser.Parse(McrxSerializer.Serialize(document)).Steps[0]));
+    var straightDocument = document with { Steps = [move with { CurveOffset = 0 }] };
+    Assert.Equal(0, Assert.IsType<MouseMoveStep>(McrxParser.Parse(McrxSerializer.Serialize(straightDocument)).Steps[0]).CurveOffset);
+    var oldDocument = McrxParser.Parse("""{"steps":[{"type":"mouse.move","x":10,"durationMs":160}]}""");
+    Assert.True(Assert.IsType<MouseMoveStep>(oldDocument.Steps[0]).CurveOffset is null);
+    Assert.DoesNotContain("curveOffset", McrxSerializer.Serialize(oldDocument));
+
+    var plan = CompiledPlaybackPlan.Create(document, frequency);
+    var native = plan.ExportNativeTimeline();
+    Assert.Equal(160_000L, plan.DurationTicks);
+    Assert.Equal(plan.Batches[^1].DueTick, plan.Batches[^2].DueTick);
+    Assert.IsType<MouseMoveInputAction>(plan.Batches[^2].PreparedBatch.Actions.Single());
+    Assert.IsType<KeyInputAction>(plan.Batches[^1].PreparedBatch.Actions.Single());
+    Assert.True(native.Inputs.Take(samples.Count).All(input => input.Union.Mouse.ExtraInfo.ToUInt32() == MouseCursorUnclip.PreservePathExtraInfo
+        && !MouseCursorUnclip.RequiresRecenter(input)));
+    var oldInput = PreparedInputBatch.FromActions([new MouseMoveInputAction(MouseMoveMode.Relative, 5, 0)]).NativeInputs.Single();
+    Assert.True(MouseCursorUnclip.RequiresRecenter(oldInput));
+
+    var clock = new FakeHighResolutionClock(frequency);
+    var managed = new List<(long Tick, InputAction Action)>();
+    var runner = new ManagedMacroControlFlowRunner(new RecordingMacroSink(action => managed.Add((clock.GetTimestamp(), action))),
+        new ImmediatePlaybackDelayStrategy(clock), clock, null, null);
+    uint sequence = 1;
+    var submitted = 0;
+    Assert.Equal(MacroControlFlowResult.Completed,
+        runner.Run(document, 0, frequency, CancellationToken.None, false, ref sequence, ref submitted));
+    Assert.True(managed.SequenceEqual(plan.Batches.Select(batch => (batch.DueTick, batch.PreparedBatch.Actions.Single()))));
 }
 
 static void PlaybackExecutorKeepsConditionsActiveUntilIterationEnd()
@@ -4461,24 +4553,24 @@ static void MacroStudioManifestRequestsAdministratorByDefault()
     Assert.Contains("<ApplicationManifest>app.manifest</ApplicationManifest>", File.ReadAllText(projectPath));
 }
 
-static void MacroHidReleaseVersionIsTwoTwoOne()
+static void MacroHidReleaseVersionIsTwoTwoTwo()
 {
     var buildProps = File.ReadAllText("Directory.Build.props");
     var installer = File.ReadAllText(Path.Combine("installer", "MacroHID.iss"));
     var installerBuild = File.ReadAllText(Path.Combine("scripts", "Build-Installer.ps1"));
     var readme = File.ReadAllText("README.md");
-    var releaseNotes = File.ReadAllText(Path.Combine("docs", "releases", "2.2.1.md"));
+    var releaseNotes = File.ReadAllText(Path.Combine("docs", "releases", "2.2.2.md"));
 
-    Assert.Contains("<Version>2.2.1</Version>", buildProps);
-    Assert.Contains("<AssemblyVersion>2.2.1.0</AssemblyVersion>", buildProps);
-    Assert.Contains("<FileVersion>2.2.1.0</FileVersion>", buildProps);
-    Assert.Contains("<InformationalVersion>2.2.1</InformationalVersion>", buildProps);
+    Assert.Contains("<Version>2.2.2</Version>", buildProps);
+    Assert.Contains("<AssemblyVersion>2.2.2.0</AssemblyVersion>", buildProps);
+    Assert.Contains("<FileVersion>2.2.2.0</FileVersion>", buildProps);
+    Assert.Contains("<InformationalVersion>2.2.2</InformationalVersion>", buildProps);
     Assert.Contains("<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>", buildProps);
-    Assert.Contains("#define AppVersion \"2.2.1\"", installer);
-    Assert.Contains("[string]$Version = \"2.2.1\"", installerBuild);
-    Assert.Contains("MacroHID Studio 当前版本是 **2.2.1**", readme);
-    Assert.Contains("MacroHID Studio 2.2.1", releaseNotes);
-    Assert.Contains("<Version>2.2.1</Version>", File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "MacroStudio.csproj")));
+    Assert.Contains("#define AppVersion \"2.2.2\"", installer);
+    Assert.Contains("[string]$Version = \"2.2.2\"", installerBuild);
+    Assert.Contains("MacroHID Studio 当前版本是 **2.2.2**", readme);
+    Assert.Contains("MacroHID Studio 2.2.2", releaseNotes);
+    Assert.Contains("<Version>2.2.2</Version>", File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "MacroStudio.csproj")));
 }
 
 static void MacroStudioUsesBorderlessCustomWindowChrome()
@@ -11579,14 +11671,24 @@ static void BackgroundWindowPostsInputAndCapturesThatWindow()
         Assert.True(posts.Any(message => message.Kind == BackgroundMessageKind.Char && message.WParam == '中'));
         posts.Clear();
         injected.Clear();
-        BackgroundWindowInput.Submit([new MouseMoveInputAction(MouseMoveMode.Relative, 2400, 0)]);
+        var plannedDrag = InputActionCompiler.Compile(new MacroDocument(1, "drag",
+            [new MouseMoveStep(MouseMoveMode.Relative, 2400, 0, TimeSpan.Zero)]), 0, 1_000_000);
+        BackgroundWindowInput.Submit(plannedDrag.Select(item => item.Action).ToArray());
         var longDrag = posts.Where(message => message.Kind == BackgroundMessageKind.MouseMove).ToArray();
-        Assert.True(longDrag.Length > 1);
+        Assert.Equal(8, longDrag.Length);
         Assert.Equal(3 + 2400, longDrag[^1].ClientX);
         Assert.Equal(1, longDrag[^1].ClientY);
-        Assert.True(longDrag.Zip(longDrag.Skip(1), (first, second) => second.ClientX - first.ClientX).All(delta => delta > 0 && delta <= MouseMoveSmoothing.MaxDeltaPerSlice));
         Assert.Equal(2400, injected.Sum(delta => delta.X));
-        Assert.True(injected.Count >= longDrag.Length);
+        Assert.Equal(longDrag.Length, injected.Count);
+
+        posts.Clear();
+        injected.Clear();
+        BackgroundWindowInput.Submit([new MouseMoveInputAction(MouseMoveMode.Relative, int.MaxValue, int.MinValue)]);
+        var extreme = posts.Single(message => message.Kind == BackgroundMessageKind.MouseMove);
+        Assert.Equal(short.MaxValue, extreme.ClientX);
+        Assert.Equal(short.MinValue, extreme.ClientY);
+        Assert.Equal(unchecked((int)0x80007fff), extreme.LParam);
+        Assert.Equal((int.MaxValue, int.MinValue), injected.Single());
 
         var first = ScreenCaptureService.CaptureRegion(ScreenRegion.FromRect(101, 50, 102, 51));
         Assert.True(first is not null);

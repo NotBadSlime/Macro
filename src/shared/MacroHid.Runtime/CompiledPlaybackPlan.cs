@@ -163,6 +163,13 @@ public sealed class CompiledPlaybackPlan
 
     private static bool CanBatchWith(IReadOnlyList<InputAction> batchActions, InputAction next)
     {
+        // Keep the final path sample on time even if a key release at the same deadline is deferred.
+        if (next is MouseMoveInputAction { PreservePath: true }
+            || batchActions[0] is MouseMoveInputAction { PreservePath: true })
+        {
+            return false;
+        }
+
         if (next is MouseMoveInputAction && batchActions.Any(action => action is MouseMoveInputAction))
         {
             return false;

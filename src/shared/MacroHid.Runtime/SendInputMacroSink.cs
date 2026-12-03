@@ -421,9 +421,9 @@ public sealed class SendInputMacroSink : IMacroInputSink
             return 0;
         }
 
-        var relative = false;
-        for (var i = 0; i < inputs.Length && !relative; i++) relative = MouseCursorUnclip.IsRelativeMouse(inputs[i]);
-        if (!relative)
+        var needsRecenter = false;
+        for (var i = 0; i < inputs.Length && !needsRecenter; i++) needsRecenter = MouseCursorUnclip.RequiresRecenter(inputs[i]);
+        if (!needsRecenter)
         {
             PlaybackTrace.Mark(PlaybackTraceStage.SubmitStart);
             var sentBatch = RuntimeNativeMethods.SendInput((uint)inputs.Length, inputs, NativeInputSize.Value);
@@ -431,12 +431,12 @@ public sealed class SendInputMacroSink : IMacroInputSink
             return sentBatch;
         }
 
-        // Relative moves go one at a time (each needs its own edge check); reuse one array instead of allocating per move.
+        // Moves that wrap at the screen edge need their own edge checks and individual submissions.
         var one = singleInput ??= new NativeInput[1];
         uint sent = 0;
         for (var i = 0; i < inputs.Length; i++)
         {
-            if (MouseCursorUnclip.IsRelativeMouse(inputs[i]))
+            if (MouseCursorUnclip.RequiresRecenter(inputs[i]))
             {
                 MouseCursorUnclip.RecenterIfNeeded(inputs[i].Union.Mouse.Dx, inputs[i].Union.Mouse.Dy);
             }

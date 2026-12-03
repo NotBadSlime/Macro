@@ -372,7 +372,23 @@
                                Foreground="{DynamicResource SecondaryText}"
                                FontSize="11"
                                TextWrapping="Wrap"
-                               Text="相对移动会先快后慢地滑过去。超过屏幕的长距离会在边缘回中后继续。填 0 仍会分段发出，看起来像一帧拉枪。绝对坐标仍然瞬间到达。" />
+                               Text="相对移动会先快后慢。填 0 会快速发出少量位移事件。实际移动受 Windows 指针设置和屏幕范围影响。绝对坐标会立即到达。" />
+                    <CheckBox x:Name="SmoothMousePathBox"
+                              Content="平滑轨迹"
+                              Margin="0,8,0,0"
+                              Visibility="Collapsed" />
+                    <StackPanel x:Name="SmoothMousePathPanel" Margin="0,8,0,0" Visibility="Collapsed">
+                        <TextBlock x:Name="MouseCurveOffsetLabelText" Text="弧线偏移" Style="{StaticResource FieldLabel}" />
+                        <TextBox x:Name="MouseCurveOffsetBox"
+                                 Height="30"
+                                 AutomationProperties.LabeledBy="{Binding ElementName=MouseCurveOffsetLabelText}" />
+                        <TextBlock x:Name="SmoothMousePathHintText"
+                                   Margin="0,4,0,0"
+                                   Foreground="{DynamicResource SecondaryText}"
+                                   FontSize="11"
+                                   TextWrapping="Wrap"
+                                   Text="填入大于 0 的平滑时间。沿移动方向看，正值向右弯，负值向左弯，0 为直线。" />
+                    </StackPanel>
                 </StackPanel>
 
                 <StackPanel x:Name="DelayEditPanel" Margin="0,0,0,10">

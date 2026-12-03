@@ -637,7 +637,12 @@
   <data name="MoveMode" xml:space="preserve"><value>Move Mode</value></data>
   <data name="TimingMs" xml:space="preserve"><value>Time (ms)</value></data>
   <data name="MouseMoveDuration" xml:space="preserve"><value>Smooth time (ms)</value></data>
-  <data name="MouseMoveDurationHint" xml:space="preserve"><value>A relative move starts fast and slows into the target. Travel past the screen edge recenters the cursor and continues. 0 still splits long distances but looks like one flick. Absolute coordinates still jump immediately.</value></data>
+  <data name="MouseMoveDurationHint" xml:space="preserve"><value>A relative move starts fast and slows down. Enter 0 to send a few movement events immediately. Windows pointer settings and screen bounds affect movement. Absolute coordinates jump immediately.</value></data>
+  <data name="MouseMoveSmoothPath" xml:space="preserve"><value>Smooth path</value></data>
+  <data name="MouseMoveCurveOffset" xml:space="preserve"><value>Curve offset</value></data>
+  <data name="MouseMoveSmoothPathHint" xml:space="preserve"><value>Set a positive duration. In the direction of travel, positive bends right, negative bends left, and 0 goes straight.</value></data>
+  <data name="MouseMovePathRequiresDuration" xml:space="preserve"><value>Set a duration greater than 0 ms for the smooth path.</value></data>
+  <data name="MouseMoveCurveOffsetInvalid" xml:space="preserve"><value>Enter a whole number from −10,000 to 10,000 for the curve offset.</value></data>
   <data name="LoopCount" xml:space="preserve"><value>Loop Count</value></data>
   <data name="PixelIf" xml:space="preserve"><value>Pixel IF</value></data>
   <data name="PickColor" xml:space="preserve"><value>Pick Color</value></data>
@@ -1045,7 +1050,7 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="PlaybackVersionHelp" xml:space="preserve"><value>Choose which release&apos;s code plays your macros. An earlier release runs its original code, known problems included; effect cards added after it (network cut, frame lock, ...) are run by the current version. Core testing and the latency check always use the current version.</value></data>
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0} (current, recommended)</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>This installation does not include that release&apos;s engine files; playback will fail. Reinstall the full package.</value></data>
-  <data name="PlaybackVersionNotes221" xml:space="preserve"><value>2.2.1 (current): a modifier tapped on its own keeps the recorded duration. The chord hold applies when another key or mouse button is pressed while a modifier is held.</value></data>
+  <data name="PlaybackVersionNotes222" xml:space="preserve"><value>2.2.2 (current): relative mouse moves support smooth straight or curved paths, and fast moves send fewer input batches at once.</value></data>
   <data name="PlaybackVersionNotes203" xml:space="preserve"><value>2.0.4 (current): new version switcher; parallel card removed, one macro runs at a time; engine as in 2.0.3: cold first hotkey from about 2 ms down to a quarter of a millisecond; key holds counted from the start of SendInput; SendInput cost compensation; optional hotkey start alignment and Raw Input hotkeys; core selection avoids interrupt-heavy cores; system latency check.</value></data>
   <data name="PlaybackVersionNotes202" xml:space="preserve"><value>2.0.2: the trailing wait of a loop is no longer dropped (the period equals the written total); the default hold delays only that release instead of the whole timeline; fixed basic-control settings not applying after OK.</value></data>
   <data name="PlaybackVersionNotes201" xml:space="preserve"><value>2.0.1 (test build): hotkey entry and start-up warm-up — the playback path is warmed at start-up and the timer resolution is kept up while a precise hotkey waits; diagnostics. The playback timeline is the same as 2.0.0.</value></data>

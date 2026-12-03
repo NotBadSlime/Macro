@@ -197,7 +197,9 @@ public sealed partial class StepDisplayItem
             WaitStep wait => (L("AddDelay"), FormatWait(wait)),
             MouseMoveStep movement => (L("AddMouseMove"), JoinParameters(
                 $"X {FormatCoordinate(movement.X, movement.Mode)} · Y {FormatCoordinate(movement.Y, movement.Mode)}",
-                FormatDuration(movement.Duration))),
+                JoinParameters(FormatDuration(movement.Duration),
+                    movement.Mode == MouseMoveMode.Relative && movement.Duration > TimeSpan.Zero && movement.CurveOffset.HasValue
+                        ? L("MouseMoveSmoothPath") : null))),
             MouseButtonStep mouse => (L("AddMouseButton"), JoinParameters(MouseCaption(mouse.Button),
                 mouse.HasCoordinate ? $"X {mouse.X} · Y {mouse.Y}" : FormatDuration(mouse.Hold))),
             MouseWheelStep wheel => (L("AddWheel"), $"V {wheel.Vertical} · H {wheel.Horizontal}"),

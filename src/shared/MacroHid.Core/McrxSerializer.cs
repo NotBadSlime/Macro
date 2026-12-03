@@ -212,6 +212,11 @@ public static class McrxSerializer
             result["durationMs"] = ToMillisecondsValue(step.Duration);
         }
 
+        if (step.Mode == MouseMoveMode.Relative && step.CurveOffset is int curveOffset)
+        {
+            result["curveOffset"] = Math.Clamp(curveOffset, -MouseMoveSmoothing.MaxCurveOffset, MouseMoveSmoothing.MaxCurveOffset);
+        }
+
         AddButtons(result, step.Buttons);
         return result;
     }

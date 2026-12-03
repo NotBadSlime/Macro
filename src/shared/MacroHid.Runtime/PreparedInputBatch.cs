@@ -74,7 +74,8 @@ public sealed class PreparedInputBatch
                     Dx = packet.MouseX,
                     Dy = packet.MouseY,
                     MouseData = packet.MouseData,
-                    Flags = packet.Flags
+                    Flags = packet.Flags,
+                    ExtraInfo = packet.PreserveMousePath ? new UIntPtr(MouseCursorUnclip.PreservePathExtraInfo) : UIntPtr.Zero
                 }
             }
         };

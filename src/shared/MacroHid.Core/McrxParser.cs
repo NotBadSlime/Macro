@@ -243,7 +243,13 @@ public static class McrxParser
             GetInt(stepElement, "x", 0),
             GetInt(stepElement, "y", 0),
             TimeSpan.FromMilliseconds(GetDouble(stepElement, "durationMs", 0)),
-            buttons);
+            buttons)
+        {
+            CurveOffset = mode == MouseMoveMode.Relative && stepElement.TryGetProperty("curveOffset", out var curve)
+                && curve.ValueKind == JsonValueKind.Number
+                ? Math.Clamp(curve.GetInt32(), -MouseMoveSmoothing.MaxCurveOffset, MouseMoveSmoothing.MaxCurveOffset)
+                : null
+        };
     }
 
     private static MouseButtonStep ParseMouseButton(JsonElement stepElement, ButtonActionKind kind)

@@ -336,11 +336,15 @@ namespace
         return cancelFlag != nullptr && *cancelFlag != 0;
     }
 
-    bool IsRelativeMouseInput(const INPUT& input)
+    // Application-defined mouse metadata. Matches MouseCursorUnclip.PreservePathExtraInfo.
+    constexpr ULONG_PTR PreservePathExtraInfo = 0x4D485350;
+
+    bool RequiresCursorRecenter(const INPUT& input)
     {
         return input.type == INPUT_MOUSE
             && (input.mi.dwFlags & MOUSEEVENTF_MOVE) != 0
-            && (input.mi.dwFlags & MOUSEEVENTF_ABSOLUTE) == 0;
+            && (input.mi.dwFlags & MOUSEEVENTF_ABSOLUTE) == 0
+            && input.mi.dwExtraInfo != PreservePathExtraInfo;
     }
 
     void RecenterCursorIfNeeded(int dx, int dy)
@@ -381,8 +385,8 @@ namespace
         }
 
         constexpr int margin = 16;
-        const int nextX = point.x + dx;
-        const int nextY = point.y + dy;
+        const int64_t nextX = static_cast<int64_t>(point.x) + dx;
+        const int64_t nextY = static_cast<int64_t>(point.y) + dy;
         if (nextX >= left + margin
             && nextX <= left + width - 1 - margin
             && nextY >= top + margin
@@ -398,8 +402,8 @@ namespace
     #ifdef MACROHID_PLAYBACK_TEST
     UINT (*g_testSubmit)(UINT, INPUT*) = nullptr;
     #endif
-    // A batch with relative moves: each move goes alone, right after its edge check; consecutive other inputs
-    // (keys, buttons, wheel) stay in one call. Stops at the first short send. Templated so tests can count calls.
+    // Each wrapping mouse move goes alone after its edge check. Other inputs stay in one call where possible.
+    // Stops at the first short send. Templated so tests can count calls.
     template <typename Send, typename Recenter>
     UINT SubmitSplittingRelativeMoves(UINT count, INPUT* inputs, Send send, Recenter recenter)
     {
@@ -407,8 +411,8 @@ namespace
         for (UINT i = 0; i < count; )
         {
             UINT run = 1;
-            if (IsRelativeMouseInput(inputs[i])) recenter(inputs[i].mi.dx, inputs[i].mi.dy);
-            else while (i + run < count && !IsRelativeMouseInput(inputs[i + run])) run++;
+            if (RequiresCursorRecenter(inputs[i])) recenter(inputs[i].mi.dx, inputs[i].mi.dy);
+            else while (i + run < count && !RequiresCursorRecenter(inputs[i + run])) run++;
             const UINT one = send(run, inputs + i);
             sent += one;
             if (one != run) break;
@@ -426,7 +430,7 @@ namespace
             return 0;
         }
 
-        if (std::none_of(inputs, inputs + count, IsRelativeMouseInput))
+        if (std::none_of(inputs, inputs + count, RequiresCursorRecenter))
             return SendInput(count, inputs, sizeof(INPUT));
 
         return SubmitSplittingRelativeMoves(count, inputs,
@@ -446,7 +450,7 @@ namespace
         for (UINT i = 0; i < count; i++)
         {
             #ifndef MACROHID_PLAYBACK_TEST
-            if (IsRelativeMouseInput(inputs[i]))
+            if (RequiresCursorRecenter(inputs[i]))
             {
                 RecenterCursorIfNeeded(inputs[i].mi.dx, inputs[i].mi.dy);
             }

@@ -54,6 +54,8 @@
 { "type": "mouse.wheel", "vertical": -1, "horizontal": 0 }
 ```
 
+相对移动可选 `curveOffset`。设置正数 `durationMs` 后，轨迹会逐渐加速和减速，通常每 4 毫秒生成一个样本。偏移范围为 −10,000 到 10,000，`0` 为直线，沿移动方向看正值向右弯、负值向左弯。省略该字段时按原有方式移动。
+
 OCR 获取文本（识别混合文字，用正则捕获组提取 UID 并写入剪贴板）：
 
 ```json
@@ -281,6 +283,8 @@ Mouse:
 { "type": "mouse.move", "mode": "relative", "x": 25, "y": -10, "durationMs": 0.5 }
 { "type": "mouse.wheel", "vertical": -1, "horizontal": 0 }
 ```
+
+Relative moves accept an optional `curveOffset`. With a positive `durationMs`, the path accelerates and decelerates with samples typically 4 ms apart. The offset ranges from −10,000 to 10,000. Use `0` for a straight path, a positive value to bend right, or a negative value to bend left, facing the direction of travel. Omitting the field keeps the existing motion profile.
 
 OCR text extraction (recognize mixed text, extract a UID through a regex capture group, and write it to the clipboard):
 

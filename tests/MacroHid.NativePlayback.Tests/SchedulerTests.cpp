@@ -326,6 +326,13 @@ int main(int argc, char** argv)
             total = SubmitSplittingRelativeMoves(6, mixed, [&](UINT n, INPUT*) { sizes.push_back(n); return n == 1 ? 0u : n; },
                 [](int, int) {});
             Check(total == 2 && sizes.size() == 2, "stops at the first short send");
+            mixed[2].mi.dwExtraInfo = PreservePathExtraInfo;
+            sizes.clear();
+            recentered = 0;
+            total = SubmitSplittingRelativeMoves(6, mixed, [&](UINT n, INPUT*) { sizes.push_back(n); return n; },
+                [&](int, int) { recentered++; });
+            Check(total == 6 && recentered == 2, "smooth path move does not recenter");
+            Check((sizes == std::vector<UINT>{4, 1, 1}), "smooth path and neighbouring keys retain their order");
         }
         // Re-warming for another profile while idle re-configures the workers and must leave them usable.
         for (int mode : {1, 2, 1, 2})
