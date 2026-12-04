@@ -107,6 +107,11 @@ while (await Console.In.ReadLineAsync() is { } line)
         if (bestScore == int.MinValue && Math.Max(request.Width, request.Height) < 120)
         {
             var glyph = await RecognizeTinyCropAsync(engines, pixels, request.Width, request.Height);
+            if (glyph is null && request.PreferNumeric && request.Width <= 80 && request.Height <= 64)
+            {
+                glyph = await RecognizeSeparatedDigitsAsync(engines, pixels, request.Width, request.Height);
+            }
+
             if (glyph is not null)
             {
                 bestText = glyph.Text;
@@ -327,6 +332,154 @@ static string? NumericReadingKey(string text)
     var clock = Regex.Match(reading, @"\A([0-9]{1,2})(?: *: *| )([0-5] ?[0-9])\z");
     if (clock.Success) return clock.Groups[1].Value + ":" + clock.Groups[2].Value.Replace(" ", "");
     return Regex.IsMatch(reading, @"\A[0-9]+(?: [0-9]+)*\z") ? reading : null;
+}
+
+static async Task<OcrTextBoxResponse?> RecognizeSeparatedDigitsAsync(
+    IReadOnlyList<OcrEngine> engines, byte[] source, int width, int height)
+{
+    if (FindDigitSeparator(source, width, height) is not int separator)
+        return null;
+
+    const int ExtraSpacing = 5;
+    var spacedWidth = width + ExtraSpacing;
+    var spaced = WidenDigitSeparator(source, width, height, separator, ExtraSpacing);
+
+    string? agreedKey = null;
+    OcrTextBoxResponse? reading = null;
+    var families = new HashSet<int>();
+    foreach (var candidate in PrepareOcrCandidates(spaced, spacedWidth, height, preferNumeric: true))
+    {
+        foreach (var engine in engines)
+        {
+            var result = await RecognizeImageAsync(engine, candidate);
+            var text = BuildRecognizedText(result);
+            if (NumericReadingKey(text) is not { Length: 2 } key || !key.All(char.IsAsciiDigit))
+                continue;
+            if (agreedKey is not null && agreedKey != key)
+                return null;
+
+            var words = result.Lines.SelectMany(line => line.Words).ToArray();
+            if (words.Length == 0) continue;
+
+            agreedKey = key;
+            families.Add(ReadingFamily(candidate.Mode));
+            var box = ProjectBox(text, words, candidate, spacedWidth, height, candidate.Padding);
+            var left = RestoreX(box.Left);
+            var right = RestoreX(box.Left + box.Width);
+            reading ??= new OcrTextBoxResponse(box.Text, left, box.Top, Math.Max(1, right - left), box.Height);
+        }
+    }
+
+    // The spacing fallback is for repeated digits that the regular recognizer left blank.
+    return families.Count >= 2 && agreedKey is { } repeated && repeated[0] == repeated[1] ? reading : null;
+
+    int RestoreX(int x) => x <= separator ? x : Math.Max(separator, x - ExtraSpacing);
+}
+
+static byte[] WidenDigitSeparator(byte[] source, int width, int height, int separator, int extra)
+{
+    const int Channels = 4;
+    var spacedWidth = width + extra;
+    var spaced = new byte[spacedWidth * height * Channels];
+    var split = separator * Channels;
+    var background = source.AsSpan(split, Channels);
+    for (var y = 0; y < height; y++)
+    {
+        var sourceRow = source.AsSpan(y * width * Channels, width * Channels);
+        var targetRow = spaced.AsSpan(y * spacedWidth * Channels, spacedWidth * Channels);
+        sourceRow[..split].CopyTo(targetRow);
+        for (var x = 0; x < extra; x++)
+            background.CopyTo(targetRow[(split + x * Channels)..]);
+        sourceRow[split..].CopyTo(targetRow[(split + extra * Channels)..]);
+    }
+
+    return spaced;
+}
+
+static int? FindDigitSeparator(byte[] source, int width, int height)
+{
+    if (width < 8 || height < 8) return null;
+
+    var luma = new byte[width * height];
+    Span<int> histogram = stackalloc int[256];
+    Span<int> border = stackalloc int[256];
+    histogram.Clear();
+    border.Clear();
+    for (var i = 0; i < luma.Length; i++)
+    {
+        var offset = i * 4;
+        var value = (source[offset] * 114 + source[offset + 1] * 587 + source[offset + 2] * 299) / 1000;
+        histogram[value]++;
+        if (i < width || i >= luma.Length - width || i % width == 0 || i % width == width - 1)
+            border[value]++;
+        luma[i] = (byte)value;
+    }
+
+    var background = LumaPercentile(border, width + height - 2);
+    var brighter = LumaPercentile(histogram, luma.Length - 1 - luma.Length / 200) - background;
+    var darker = background - LumaPercentile(histogram, luma.Length / 200);
+    var contrast = Math.Max(brighter, darker);
+    if (contrast < 45) return null;
+
+    var ink = new int[width];
+    var tops = Enumerable.Repeat(height, width).ToArray();
+    var bottoms = new int[width];
+    var direction = brighter >= darker ? 1 : -1;
+    var threshold = (contrast * 3 + 4) / 5;
+    for (var y = 0; y < height; y++)
+    {
+        var row = luma.AsSpan(y * width, width);
+        var count = 0;
+        foreach (var pixel in row)
+        {
+            if (direction * (pixel - background) >= threshold) count++;
+        }
+        // Long horizontal HUD lines are not evidence of a glyph.
+        if (count * 4 >= width * 3) continue;
+
+        for (var x = 0; x < width; x++)
+        {
+            if (direction * (row[x] - background) < threshold) continue;
+            ink[x]++;
+            tops[x] = Math.Min(tops[x], y);
+            bottoms[x] = y;
+        }
+    }
+
+    var runs = new List<(int Left, int Right, int Top, int Bottom)>();
+    for (var x = 0; x < width;)
+    {
+        if (ink[x] < 2) { x++; continue; }
+        var left = x;
+        var top = height;
+        var bottom = 0;
+        while (x < width && ink[x] >= 2)
+        {
+            top = Math.Min(top, tops[x]);
+            bottom = Math.Max(bottom, bottoms[x]);
+            x++;
+        }
+        if (x - left >= 3 && bottom - top >= 5) runs.Add((left, x, top, bottom));
+    }
+
+    if (runs.Count != 2) return null;
+    var first = runs[0];
+    var second = runs[1];
+    if (Math.Abs(first.Top - second.Top) > 3 || Math.Abs(first.Bottom - second.Bottom) > 3)
+        return null;
+
+    return (first.Right + second.Left) / 2;
+}
+
+static int LumaPercentile(ReadOnlySpan<int> histogram, int rank)
+{
+    for (var value = 0; value < histogram.Length; value++)
+    {
+        rank -= histogram[value];
+        if (rank < 0) return value;
+    }
+
+    return histogram.Length - 1;
 }
 
 // If single crops all return empty, a recognizer may still read isolated glyphs with more context.
