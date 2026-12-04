@@ -1,2 +1,3 @@
 Core/McrxParser.cs
 Runtime/ManagedMacroControlFlowRunner.cs
+Runtime/ConditionMonitor.cs (delegate OCR matching to the current Studio service)

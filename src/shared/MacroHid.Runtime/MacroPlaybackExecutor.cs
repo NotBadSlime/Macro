@@ -1604,7 +1604,7 @@ public sealed class MacroPlaybackExecutor : IMacroPlaybackExecutor, IDisposable
                     cancellationToken,
                     gate =>
                     {
-                        var flow = ExecuteStartupGateThenSteps(gate, delayStrategy, precision, cancellationToken, pressFloor);
+                        var flow = ExecuteStartupGateThenSteps(gate, conditionEvaluator, delayStrategy, precision, cancellationToken, pressFloor);
                         if (flow == MacroControlFlowResult.StopAll)
                         {
                             throw new OperationCanceledException();
@@ -1638,6 +1638,7 @@ public sealed class MacroPlaybackExecutor : IMacroPlaybackExecutor, IDisposable
 
     private MacroControlFlowResult ExecuteStartupGateThenSteps(
         ConditionalDirective gate,
+        CompositeConditionEvaluator conditionEvaluator,
         IPlaybackDelayStrategy delayStrategy,
         PrecisionMode precision,
         CancellationToken cancellationToken,
@@ -1659,6 +1660,8 @@ public sealed class MacroPlaybackExecutor : IMacroPlaybackExecutor, IDisposable
                 clock,
                 pixelEvaluator: null,
                 macroResolver,
+                textEvaluator: (step, token) => conditionEvaluator.Evaluate(
+                    new TextMatcher(step.Region, step.ExpectedText, step.Contains, step.Language, step.UseRegex), token),
                 pressFloor: pressFloor);
             return runner.Run(
                 document,

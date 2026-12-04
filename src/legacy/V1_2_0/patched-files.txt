@@ -1,2 +1,5 @@
 Core/McrxParser.cs
 Runtime/ManagedMacroControlFlowRunner.cs
+Runtime/ConditionMonitor.cs (delegate OCR matching to the current Studio service)
+Core/ConditionModel.cs (carry the OCR regular-expression mode)
+Core/McrxSerializer.cs (preserve the OCR regular-expression mode)

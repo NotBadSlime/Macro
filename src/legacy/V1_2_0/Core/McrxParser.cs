@@ -530,7 +530,8 @@ public static class McrxParser
                 region,
                 GetString(elem, "expectedText", "") ?? "",
                 !elem.TryGetProperty("contains", out var containsProp) || containsProp.GetBoolean(),
-                GetString(elem, "language", "ch") ?? "ch"),
+                GetString(elem, "language", "ch") ?? "ch",
+                elem.TryGetProperty("useRegex", out var regexProp) && regexProp.GetBoolean()),
             _ => throw new JsonException($"Unsupported condition type '{type}'.")
         };
     }

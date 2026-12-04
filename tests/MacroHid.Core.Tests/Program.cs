@@ -226,6 +226,9 @@ var tests = new (string Name, Action Body)[]
     ("Pixel conditions match expected colors within tolerance", PixelConditionsMatchWithinTolerance),
     ("Composite condition evaluator handles all supported matcher types", CompositeConditionEvaluatorHandlesAllSupportedMatcherTypes),
     ("OCR text matching tolerates short Chinese recognition misses", OcrTextMatchingToleratesShortChineseRecognitionMisses),
+    ("Numeric OCR gate requires the full expected digits before running its actions", NumericOcrGateRequiresFullTarget),
+    ("OCR condition logs keep changed readings and matches while suppressing repeated misses", OcrConditionTraceRecordsReadings),
+    ("OCR reports a one-pixel region without starting recognition", OcrRejectsSinglePixelRegion),
     ("OCR text matching supports safe regex and text box coordinates", OcrTextMatchingSupportsSafeRegexAndTextBoxCoordinates),
     ("OCR text extraction handles mixed and nonnumeric UIDs", OcrTextExtractionHandlesMixedAndNonnumericUids),
     ("Window activation matcher normalizes process names and title regex", WindowActivationMatcherNormalizesProcessNamesAndTitleRegex),
@@ -1048,9 +1051,8 @@ static void PrecisionDialogOffersEveryGeneration()
 
 static void LegacySnapshotsAreTheReleasesSources()
 {
-    // Each earlier release is its own snapshot with its own project; the projects compile the release's sources, and the only
-    // edits are listed per snapshot (the external-card hook in 1.2.0 - 1.6.0). scripts/Test-LegacySnapshots.ps1 compares every
-    // file with the tag byte for byte.
+    // Each project compiles its release's sources with the edits listed per snapshot. The snapshot script compares the
+    // other files with the tag byte for byte.
     foreach (var version in PlaybackVersions.All.Where(v => v.Folder is not null))
     {
         var folder = Path.Combine("src", "legacy", version.Folder!);
@@ -1058,9 +1060,8 @@ static void LegacySnapshotsAreTheReleasesSources()
         Assert.True(File.Exists(Path.Combine(folder, "Runtime", "MacroPlaybackExecutor.cs")));
         Assert.True(File.Exists(Path.Combine(folder, "Native", "NativePlayback.cpp")));
         var patched = Path.Combine(folder, "patched-files.txt");
-        var before16 = new Version(version.Id) <= new Version(1, 6, 0);
-        Assert.Equal(before16, File.Exists(patched));
-        if (before16)
+        Assert.Contains("Runtime/ConditionMonitor.cs", File.ReadAllText(patched));
+        if (new Version(version.Id) <= new Version(1, 6, 0))
         {
             var parser = File.ReadAllText(Path.Combine(folder, "Core", "McrxParser.cs"));
             var runner = File.ReadAllText(Path.Combine(folder, "Runtime", "ManagedMacroControlFlowRunner.cs"));
@@ -3574,6 +3575,108 @@ static void OcrTextMatchingToleratesShortChineseRecognitionMisses()
     Assert.True(PaddleOcrBridge.TextMatches("已停止", "停止", contains: true));
     Assert.False(PaddleOcrBridge.TextMatches("开始", "停止", contains: true));
     Assert.False(PaddleOcrBridge.TextMatches(string.Empty, "停止", contains: true));
+}
+
+static void NumericOcrGateRequiresFullTarget()
+{
+    const string expected = "45";
+    string[] readings =
+    [
+        "00 59", "00 0 0 00", "4", "5", "54", "00:54", "54 54", "54 54 54", "５４ ５４",
+        "5 4 5 4 5 4", "5\t4\t5\t4", "1 4 5", "4 5 6", "4 50", "4\r\n5", "4\u20285", "4.5",
+        "00 45"
+    ];
+    foreach (var wrong in readings[..^1])
+    {
+        Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, contains: false));
+        Assert.False(PaddleOcrBridge.TextMatches(wrong, expected, useRegex: true));
+    }
+
+    foreach (var reading in new[] { "45", "4 5", "４ ５", "𝟜\t𝟝" })
+    {
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, contains: true));
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, contains: false));
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, useRegex: true));
+    }
+
+    foreach (var reading in new[] { "00 45", "00:45", "00 4 5", "145" })
+    {
+        Assert.True(PaddleOcrBridge.TextMatches(reading, expected, contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(reading, expected, contains: false));
+    }
+
+    Assert.True(PaddleOcrBridge.TextMatches("45", "𝟜𝟝", contains: false));
+
+    foreach (var reading in new[] { "56", "00:56", "00 ： 56", "00 56" })
+    {
+        Assert.False(PaddleOcrBridge.TextMatches(reading, "46", contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(reading, "00:46", contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(reading, "00:46", contains: false));
+    }
+
+    Assert.True(PaddleOcrBridge.TextMatches("4 6", "46", contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("00:４ ６", "46"));
+    Assert.False(PaddleOcrBridge.TextMatches("4\r\n6", "46"));
+    Assert.False(PaddleOcrBridge.TextMatches("剩余56秒", "剩余46秒"));
+    Assert.False(PaddleOcrBridge.TextMatches("54 54!", "45!"));
+    Assert.True(PaddleOcrBridge.TextMatches("00 ： ４６", "00:46", contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("剩余 46 秒", "剩余46秒", contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("剩余 00 ： 46", "00:46"));
+
+    const long frequency = 1_000_000;
+    var clock = new FakeHighResolutionClock(frequency);
+    var delay = new ImmediatePlaybackDelayStrategy(clock);
+    var matcher = new TextMatcher(ScreenRegion.FromRect(10, 20, 90, 50), expected, Contains: true);
+    var gate = new ConditionalDirective("ocr-gate", "45", -1, -1, matcher,
+        [new KeyStep(KeyActionKind.Down, HidKey.W, HidModifier.None, TimeSpan.Zero)], ExecutionMode: ConditionExecutionMode.GateMainSequence);
+    var evaluator = new ScriptedConditionEvaluator(readings.Select(reading =>
+        PaddleOcrBridge.TextMatches(reading, matcher.ExpectedText, matcher.Contains, matcher.UseRegex)));
+    var passedAtPoll = new List<int>();
+    Assert.True(MacroPlaybackExecutor.WaitForStartupGatesSequentially([gate], evaluator, clock, delay,
+        frequency, CancellationToken.None, _ => passedAtPoll.Add(evaluator.EvaluateCount), pollInterval: TimeSpan.FromMilliseconds(1)));
+    Assert.Equal(readings.Length, passedAtPoll.Single());
+}
+
+static void OcrConditionTraceRecordsReadings()
+{
+    var records = new List<string>();
+    var matcher = new TextMatcher(ScreenRegion.FromRect(976, 218, 1033, 263), "44", Contains: true);
+    var trace = new OcrConditionTrace(matcher, "conditionId=sample", records.Add);
+    var miss = new OcrRecognitionResult(true, true, "WindowsOcrServer", "01:45", null);
+    var matched = miss with { Text = "01:\n44" };
+    var error = miss with { Success = false, Text = "", Error = "recognition empty" };
+
+    trace.Sample(miss, false, System.Diagnostics.Stopwatch.GetTimestamp());
+    trace.Sample(miss, false, System.Diagnostics.Stopwatch.GetTimestamp());
+    trace.Sample(error, false, System.Diagnostics.Stopwatch.GetTimestamp());
+    trace.Sample(matched, true, System.Diagnostics.Stopwatch.GetTimestamp());
+    trace.Record("actions-start", "steps=1");
+    trace.Record("actions-end");
+
+    Assert.Equal(4L, trace.Samples);
+    Assert.Equal(5, records.Count);
+    Assert.Contains("expected=\"44\"; matchMode=contains", records[0]);
+    Assert.Contains("region=(976,218,57,45)", records[0]);
+    Assert.Contains("recognized=\"01:45\"; matched=False", records[0]);
+    Assert.Contains("sample=3", records[1]);
+    Assert.Contains("success=False; recognized=\"\"; matched=False; error=\"recognition empty\"", records[1]);
+    Assert.Contains("recognized=\"01:\\n44\"; matched=True", records[2]);
+    Assert.False(records[2].Contains('\n'));
+    Assert.Contains("event=actions-start", records[3]);
+    Assert.Contains("event=actions-end", records[4]);
+}
+
+static void OcrRejectsSinglePixelRegion()
+{
+    // Use an existing executable path so the request would try to capture if the size guard failed.
+    using var bridge = new PaddleOcrBridge(Environment.ProcessPath ?? throw new InvalidOperationException("Missing test process path"));
+    var region = ScreenRegion.FromSinglePixel(0, 0);
+    var result = bridge.RecognizeWithDiagnosticsAsync(region, "ch").GetAwaiter().GetResult();
+    Assert.False(result.Success);
+    Assert.Equal(region, result.Region);
+    Assert.Equal("ch", result.Language);
+    Assert.Contains("1×1", result.Error ?? string.Empty);
 }
 
 static void OcrTextMatchingSupportsSafeRegexAndTextBoxCoordinates()

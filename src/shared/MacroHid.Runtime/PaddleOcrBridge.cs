@@ -21,10 +21,18 @@ public sealed record OcrRecognitionResult(
     string BackendName,
     string Text,
     string? Error,
-    IReadOnlyList<OcrTextBox>? Boxes = null);
+    IReadOnlyList<OcrTextBox>? Boxes = null)
+{
+    public ScreenRegion? Region { get; init; }
+    public string? Language { get; init; }
+}
 
 public sealed class PaddleOcrBridge : IDisposable
 {
+    private static readonly Regex SpacedDigitSequence = new(
+        @"(?<![0-9])[0-9](?:[\p{Zs}\t]+[0-9])+(?![0-9])", RegexOptions.CultureInvariant);
+    private static readonly Regex SpacesBesideNonDigits = new(
+        @"(?<=[^0-9\s])[\p{Zs}\t]+|[\p{Zs}\t]+(?=[^0-9\s])", RegexOptions.CultureInvariant);
     private Process? ocrProcess;
     private readonly string executablePath;
     private readonly string modelDir;
@@ -76,14 +84,25 @@ public sealed class PaddleOcrBridge : IDisposable
         return result.Text;
     }
 
-    public async Task<OcrRecognitionResult> RecognizeWithDiagnosticsAsync(
+    public Task<OcrRecognitionResult> RecognizeWithDiagnosticsAsync(
         ScreenRegion region,
         string language = "ch",
-        CancellationToken cancellationToken = default)
+        CancellationToken cancellationToken = default) =>
+        RecognizeWithDiagnosticsAsync(region, language, cancellationToken, preferNumeric: false);
+
+    internal async Task<OcrRecognitionResult> RecognizeWithDiagnosticsAsync(
+        ScreenRegion region,
+        string language,
+        CancellationToken cancellationToken,
+        bool preferNumeric,
+        Func<ScreenRegion, PixelFrame>? captureFrame = null)
     {
+        OcrRecognitionResult Publish(OcrRecognitionResult result) =>
+            PublishRecognition(result with { Region = region, Language = language });
+
         if (!IsAvailable)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 false,
                 false,
                 "Unavailable",
@@ -91,11 +110,17 @@ public sealed class PaddleOcrBridge : IDisposable
                 "backend missing: WindowsOcrServer.exe or paddleocr\\ppocr_server.exe was not found"));
         }
 
-        using var frame = ScreenCaptureService.CaptureFrame(region);
+        if (region.Width == 1 && region.Height == 1)
+        {
+            return Publish(new OcrRecognitionResult(true, false, BackendName, string.Empty,
+                "OCR region is only 1×1 pixel"));
+        }
+
+        using var frame = captureFrame is null ? ScreenCaptureService.CaptureFrame(region) : captureFrame(region);
         var pixels = frame.Bytes;
         if (frame.Count == 0)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -105,7 +130,7 @@ public sealed class PaddleOcrBridge : IDisposable
 
         if (ScreenCaptureService.LooksBlankOrUniform(pixels, region.Width, region.Height))
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -123,7 +148,7 @@ public sealed class PaddleOcrBridge : IDisposable
         }
         catch (Exception ex)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -131,22 +156,13 @@ public sealed class PaddleOcrBridge : IDisposable
                 $"startup failed: {ex.Message}"));
         }
 
-        if (ocrProcess == null || ocrProcess.HasExited)
-        {
-            return PublishRecognition(new OcrRecognitionResult(
-                true,
-                false,
-                BackendName,
-                string.Empty,
-                "startup failed: OCR backend exited before it became ready"));
-        }
-
         var request = new OcrRequest
         {
             Width = region.Width,
             Height = region.Height,
             Pixels = Convert.ToBase64String(pixels, 0, checked(frame.Count * 4)),
-            Language = language
+            Language = language,
+            PreferNumeric = preferNumeric
         };
 
         var json = JsonSerializer.Serialize(request);
@@ -161,7 +177,7 @@ public sealed class PaddleOcrBridge : IDisposable
         }
         catch (Exception ex)
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -171,7 +187,7 @@ public sealed class PaddleOcrBridge : IDisposable
 
         if (!string.IsNullOrWhiteSpace(response.Error))
         {
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -185,7 +201,7 @@ public sealed class PaddleOcrBridge : IDisposable
             var hint = Math.Max(region.Width, region.Height) < 120
                 ? "recognition empty (tiny/single-glyph regions often fail on Windows OCR; use pixel color or a larger text region)"
                 : "recognition empty";
-            return PublishRecognition(new OcrRecognitionResult(
+            return Publish(new OcrRecognitionResult(
                 true,
                 false,
                 BackendName,
@@ -193,7 +209,7 @@ public sealed class PaddleOcrBridge : IDisposable
                 hint));
         }
 
-        return PublishRecognition(new OcrRecognitionResult(
+        return Publish(new OcrRecognitionResult(
             true,
             true,
             BackendName,
@@ -290,7 +306,25 @@ public sealed class PaddleOcrBridge : IDisposable
         if (useRegex)
         {
             return RegexMatches(recognizedText, expectedText)
-                || RegexMatches(NormalizeOcrText(recognizedText), expectedText);
+                || (expectedText.All(char.IsAsciiDigit)
+                    ? NumericTextMatches(recognizedText, expectedText, contains: true)
+                    : RegexMatches(NormalizeOcrText(recognizedText), expectedText));
+        }
+
+        if (IsNumericTarget(expectedText))
+        {
+            return NumericTextMatches(recognizedText, expectedText, contains);
+        }
+
+        if (expectedText.EnumerateRunes().Any(Rune.IsDigit))
+        {
+            // Allow spacing around labels and clock separators, but never substitute one digit
+            // for another or join adjacent numbers when matching text with a numeric value.
+            var recognizedNumberText = NormalizeOcrNumberText(recognizedText);
+            var expectedNumberText = NormalizeOcrNumberText(expectedText);
+            return contains
+                ? recognizedNumberText.Contains(expectedNumberText, StringComparison.OrdinalIgnoreCase)
+                : recognizedNumberText.Equals(expectedNumberText, StringComparison.OrdinalIgnoreCase);
         }
 
         if (contains
@@ -314,6 +348,27 @@ public sealed class PaddleOcrBridge : IDisposable
         }
 
         return Similarity(recognized, expected) >= 0.78;
+    }
+
+    public static bool IsNumericTarget(string text)
+    {
+        if (string.IsNullOrWhiteSpace(text)) return false;
+
+        foreach (var rune in text.EnumerateRunes())
+        {
+            if (!Rune.IsDigit(rune) && !Rune.IsWhiteSpace(rune)) return false;
+        }
+
+        return true;
+    }
+
+    internal static bool IsNumericCondition(TextMatcher matcher)
+    {
+        var expected = matcher.ExpectedText;
+        if (matcher.UseRegex) return expected.Length > 0 && expected.All(char.IsAsciiDigit);
+
+        // Send the kind of content only. The recognizer must not know which number would match.
+        return IsNumericTarget(expected.Replace(":", "").Replace("：", ""));
     }
 
     public static bool IsValidRegex(string pattern, out string? error)
@@ -581,9 +636,6 @@ public sealed class PaddleOcrBridge : IDisposable
 
     private async Task EnsureProcessRunning(CancellationToken cancellationToken)
     {
-        if (ocrProcess != null && !ocrProcess.HasExited)
-            return;
-
         await processLock.WaitAsync(cancellationToken);
         try
         {
@@ -613,9 +665,13 @@ public sealed class PaddleOcrBridge : IDisposable
             var readyLine = await ocrProcess.StandardOutput.ReadLineAsync(cancellationToken);
             if (readyLine == null || !readyLine.Contains("ready"))
             {
-                ocrProcess.Kill();
-                ocrProcess = null;
+                throw new InvalidOperationException("OCR backend exited before it became ready");
             }
+        }
+        catch
+        {
+            DiscardOcrProcess();
+            throw;
         }
         finally
         {
@@ -660,6 +716,43 @@ public sealed class PaddleOcrBridge : IDisposable
 
         return builder.ToString();
     }
+
+    private static bool NumericTextMatches(string recognizedText, string expectedText, bool contains)
+    {
+        var reading = NormalizeOcrDigits(recognizedText).Trim();
+        var target = string.Concat(NormalizeOcrDigits(expectedText).Where(char.IsAsciiDigit));
+        if (contains ? reading.Contains(target, StringComparison.Ordinal) : reading.Equals(target, StringComparison.Ordinal))
+            return true;
+
+        // OCR can spell a single number as separate digits. Compare the whole spaced sequence and
+        // keep multi-digit groups separate so repeated readings such as "54 54" cannot create "45".
+        foreach (Match sequence in SpacedDigitSequence.Matches(reading))
+        {
+            if ((contains || sequence.Length == reading.Length)
+                && string.Concat(sequence.Value.Where(char.IsAsciiDigit)).Equals(target, StringComparison.Ordinal))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static string NormalizeOcrDigits(string value)
+    {
+        var builder = new StringBuilder(value.Length);
+        foreach (var rune in value.EnumerateRunes())
+        {
+            if (Rune.IsDigit(rune)) builder.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
+            else if (rune.IsBmp) builder.Append((char)rune.Value);
+            else builder.Append(rune.ToString());
+        }
+
+        return builder.ToString();
+    }
+
+    private static string NormalizeOcrNumberText(string value) =>
+        SpacesBesideNonDigits.Replace(NormalizeOcrDigits(value).Replace('：', ':').Trim(), string.Empty);
 
     private static int CountSharedCharacters(string recognized, string expected)
     {
@@ -709,16 +802,27 @@ public sealed class PaddleOcrBridge : IDisposable
 
     private async Task<OcrServerResponse> SendRequestDetailedAsync(string json, CancellationToken cancellationToken)
     {
-        if (ocrProcess == null || ocrProcess.HasExited)
-            return new OcrServerResponse(string.Empty, "backend missing: OCR process is not running");
-
         await processLock.WaitAsync(cancellationToken);
         try
         {
-            await ocrProcess.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken);
-            await ocrProcess.StandardInput.FlushAsync();
+            if (ocrProcess is not { } process || process.HasExited)
+                return new OcrServerResponse(string.Empty, "backend missing: OCR process is not running");
 
-            var response = await ocrProcess.StandardOutput.ReadLineAsync(cancellationToken);
+            string? response;
+            try
+            {
+                await process.StandardInput.WriteLineAsync(json.AsMemory(), cancellationToken);
+                await process.StandardInput.FlushAsync(cancellationToken);
+                response = await process.StandardOutput.ReadLineAsync(cancellationToken);
+            }
+            catch
+            {
+                // An interrupted capture may still emit a reply. Discard the pipe before another
+                // capture can mistake that reply for its own OCR result.
+                DiscardOcrProcess();
+                throw;
+            }
+
             if (string.IsNullOrEmpty(response))
                 return new OcrServerResponse(string.Empty, "recognition empty: OCR backend returned no response");
 
@@ -754,6 +858,16 @@ public sealed class PaddleOcrBridge : IDisposable
         {
             processLock.Release();
         }
+    }
+
+    private void DiscardOcrProcess()
+    {
+        var process = ocrProcess;
+        ocrProcess = null;
+        if (process is null) return;
+
+        try { if (!process.HasExited) process.Kill(); } catch { }
+        process.Dispose();
     }
 
     private static string? ReadStringProperty(JsonElement element, string propertyName)
@@ -847,6 +961,7 @@ public sealed class PaddleOcrBridge : IDisposable
         public int Height { get; set; }
         public string Pixels { get; set; } = string.Empty;
         public string Language { get; set; } = "ch";
+        public bool PreferNumeric { get; set; }
     }
 
     private sealed record OcrServerResponse(

@@ -93,7 +93,7 @@ CSV 保留 run、batch、due_qpc、submit_qpc、frequency、late_us。这是原�
 
 旧版本不再靠在新代码里加开关去模拟。每个旧版本的 `MacroHid.Core`、`MacroHid.Runtime` 和原生播放源码，都从对应的 git 标签原样取出，放在 `src/legacy/<V>/`，编译成独立的程序集 `MacroHid.Legacy.<V>.dll` 和原生库 `MacroHid.NativePlayback.<v>.dll`。选哪个版本，宏就交给那一份当时的代码去解析、编译、计时、执行条件监视和子宏调用，热键的按下、松开、切换与按住循环也由那份代码的控制器决定。当时的问题（例如 2.0.2 之前循环末尾等待被丢弃、2.0.0 之前图片模板永远不匹配）也一并保留。
 
-`scripts/Test-LegacySnapshots.ps1` 会把每个快照里的文件逐一与对应标签比对，任何未登记的差异都会让测试失败。登记过的改动见各快照的 `patched-files.txt`，只有两类：
+`scripts/Test-LegacySnapshots.ps1` 会把每个快照里的文件逐一与对应标签比对，任何未登记的差异都会让测试失败。登记过的改动见各快照的 `patched-files.txt`：
 
 - **外部卡片接入点（仅 1.2.0–1.6.0）**：共三处，都标有 `External-card hook`。
   - 解析器遇到该版本不认识的效果卡片时，不再报错，而是生成一个外部卡片；
@@ -101,6 +101,7 @@ CSV 保留 run、batch、due_qpc、submit_qpc、frequency、late_us。这是原�
   - 含这种卡片的宏走托管时间线。
   
   不含这类卡片的宏完全不经过这些代码。
+- **OCR 文字条件**：各版本按自己的时间窗和轮询规则调用条件。截图仍由所选版本提供，文字识别、匹配和 `[OCR]` 读数日志统一交给当前 Studio 服务。1.2.0 的条件读写也保留当前宏里配置的正则匹配项。
 - **1.6.0 的 `WinDivert64.sys`**：v1.6.0 标签里没有提交这个驱动文件（它在 4e36944 才进 git），这里用 v2.0.0 中的同一个文件补齐。
 
 ### 保留下来的新功能

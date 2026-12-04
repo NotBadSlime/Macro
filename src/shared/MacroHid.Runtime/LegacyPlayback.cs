@@ -110,11 +110,14 @@ public static class LegacyMacroJson
 }
 
 /// <summary>Runs a card an earlier release does not know with the current implementation (ILegacyEffectHost).</summary>
-internal sealed class LegacyEffectHost : ILegacyEffectHost
+internal sealed class LegacyEffectHost : ILegacyEffectHost, ILegacyOcrHost
 {
     private readonly QpcHighResolutionClock clock = new();
 
     public IDisposable BeginRun() => new PlaybackEffectScope();
+
+    public ILegacyOcrSession OpenOcrSession(string playbackVersion, Func<LegacyOcrRegion, byte[]?> captureRegion) =>
+        new LegacyOcrSession(playbackVersion, captureRegion);
 
     public void Execute(string stepJson, CancellationToken cancellationToken)
     {
@@ -137,6 +140,28 @@ internal sealed class LegacyEffectHost : ILegacyEffectHost
         public void Submit(uint sequence, InputAction action) =>
             throw new InvalidOperationException("Effect cards run for an earlier release must not send input.");
         public InputSubmissionStats? GetStats() => null;
+    }
+
+    private sealed class LegacyOcrSession(string playbackVersion, Func<LegacyOcrRegion, byte[]?> captureRegion) : ILegacyOcrSession
+    {
+        private readonly CompositeConditionEvaluator evaluator = new(
+            region => CaptureFrame(captureRegion, region), $"scope=condition; playbackVersion={OcrConditionTrace.Quote(playbackVersion)}");
+
+        public bool Evaluate(LegacyOcrRegion region, string expectedText, bool contains, string language, bool useRegex,
+            CancellationToken cancellationToken)
+        {
+            var screenRegion = ScreenRegion.FromRect(region.X, region.Y, region.X + region.Width, region.Y + region.Height);
+            return evaluator.EvaluateText(new TextMatcher(screenRegion, expectedText, contains, language, useRegex), cancellationToken);
+        }
+
+        private static PixelFrame CaptureFrame(Func<LegacyOcrRegion, byte[]?> capture, ScreenRegion region)
+        {
+            var pixels = capture(new LegacyOcrRegion(region.TopLeft.X, region.TopLeft.Y, region.Width, region.Height));
+            var count = checked(region.Width * region.Height);
+            return pixels is not null && pixels.Length >= checked(count * 4) ? new PixelFrame(pixels, count) : new PixelFrame([], 0);
+        }
+
+        public void Dispose() => evaluator.Dispose();
     }
 }
 
