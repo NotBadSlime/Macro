@@ -284,6 +284,7 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
     private readonly Func<PixelHashMatcher, bool> pixelHashEvaluator;
     private readonly Func<TextMatcher, bool> textEvaluator;
     private readonly Lazy<PaddleOcrBridge> ocrBridge = new(() => new PaddleOcrBridge());
+    private MacroHid.LegacyBridge.LegacyOcrConditions? sharedOcr;
 
     public CompositeConditionEvaluator(
         Func<PixelCondition, bool>? pixelEvaluator = null,
@@ -340,7 +341,10 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
 
     private bool EvaluateText(TextMatcher text)
     {
-        if (string.IsNullOrWhiteSpace(text.ExpectedText) || !ocrBridge.Value.IsAvailable)
+        if (LazyInitializer.EnsureInitialized(ref sharedOcr).Evaluate(text) is { } matched)
+            return matched;
+
+        if (text.UseRegex || string.IsNullOrWhiteSpace(text.ExpectedText) || !ocrBridge.Value.IsAvailable)
         {
             return false;
         }
@@ -350,6 +354,7 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
 
     public void Dispose()
     {
+        sharedOcr?.Dispose();
         if (ocrBridge.IsValueCreated)
         {
             ocrBridge.Value.Dispose();

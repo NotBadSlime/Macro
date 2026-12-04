@@ -322,6 +322,11 @@ public sealed class MacroPlaybackExecutor : IMacroPlaybackExecutor, IDisposable
     private void ReportStartupGateWait(MacroDocument document, ConditionalDirective? gate)
     {
         Volatile.Write(ref startupGateWait, gate is null ? null : new StartupGateWait(document, gate));
+        if (gate is not null && document.EffectiveConditions.Any(condition => condition.Condition is TextMatcher))
+        {
+            AppLog.Info("OCR", $"event=startup-wait; macro={OcrConditionTrace.Quote(document.Name)}; " +
+                $"conditionId={OcrConditionTrace.Quote(gate.Id)}; condition={OcrConditionTrace.Quote(gate.Name)}");
+        }
         StartupGateWaitChanged?.Invoke();
     }
 

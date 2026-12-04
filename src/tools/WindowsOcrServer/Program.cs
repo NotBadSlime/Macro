@@ -107,16 +107,20 @@ while (await Console.In.ReadLineAsync() is { } line)
         if (bestScore == int.MinValue && Math.Max(request.Width, request.Height) < 120)
         {
             var glyph = await RecognizeTinyCropAsync(engines, pixels, request.Width, request.Height);
-            if (glyph is null && request.PreferNumeric && request.Width <= 80 && request.Height <= 64)
-            {
-                glyph = await RecognizeSeparatedDigitsAsync(engines, pixels, request.Width, request.Height);
-            }
-
             if (glyph is not null)
             {
                 bestText = glyph.Text;
                 bestBoxes = [glyph];
             }
+        }
+
+        if (request.PreferNumeric && request.Width <= 80 && request.Height <= 64
+            && CanRetryDigitPair(bestText, out var partialDigit)
+            && await RecoverDigitPairAsync(engines, pixels, request.Width, request.Height, partialDigit,
+                bestBoxes, numericReadings) is { } pair)
+        {
+            bestText = pair.Text;
+            bestBoxes = [pair];
         }
 
         WriteResponse(bestText, null, bestBoxes);
@@ -334,12 +338,56 @@ static string? NumericReadingKey(string text)
     return Regex.IsMatch(reading, @"\A[0-9]+(?: [0-9]+)*\z") ? reading : null;
 }
 
-static async Task<OcrTextBoxResponse?> RecognizeSeparatedDigitsAsync(
-    IReadOnlyList<OcrEngine> engines, byte[] source, int width, int height)
+static bool CanRetryDigitPair(string text, out char? partialDigit)
 {
-    if (FindDigitSeparator(source, width, height) is not int separator)
+    partialDigit = null;
+    foreach (var rune in text.EnumerateRunes())
+    {
+        if (Rune.IsDigit(rune))
+        {
+            if (partialDigit is not null) return false;
+            partialDigit = (char)('0' + (int)Rune.GetNumericValue(rune));
+        }
+        else if (!Rune.IsWhiteSpace(rune) && !Rune.IsPunctuation(rune) && !Rune.IsSymbol(rune))
+        {
+            return false;
+        }
+    }
+
+    return partialDigit is not null || string.IsNullOrWhiteSpace(text);
+}
+
+static async Task<OcrTextBoxResponse?> RecoverDigitPairAsync(
+    IReadOnlyList<OcrEngine> engines, byte[] source, int width, int height, char? partialDigit,
+    IReadOnlyList<OcrTextBoxResponse> partialBoxes, IReadOnlyList<NumericReading> directReadings)
+{
+    if (FindDigitPair(source, width, height, compareShapes: partialDigit is not null) is not { } layout)
         return null;
 
+    string? originalPair = null;
+    var digitIndex = -1;
+    if (partialDigit is char digit)
+    {
+        var complete = directReadings.Where(reading => reading.Key.Count(char.IsAsciiDigit) >= 2).ToArray();
+        originalPair = complete.FirstOrDefault()?.Key;
+        if (originalPair is not null && (!IsDigitPair(originalPair) || complete.Any(reading => reading.Key != originalPair)))
+            return null;
+
+        digitIndex = FindSurvivingDigitIndex(partialBoxes, digit, layout);
+        foreach (var direct in complete)
+        {
+            if (!CanUsePair(direct.Key, digit, digitIndex, layout)) break;
+            var words = direct.Result.Lines.SelectMany(line => line.Words).ToArray();
+            if (words.Length == 0) continue;
+
+            var box = ProjectBox(direct.Text, words, direct.Image, width, height, direct.Image.Padding);
+            if (layout.CoversBothGlyphs(box)) return box;
+        }
+
+        if (!layout.StrongMatch && digitIndex < 0) return null;
+    }
+
+    var separator = layout.Separator;
     const int ExtraSpacing = 5;
     var spacedWidth = width + ExtraSpacing;
     var spaced = WidenDigitSeparator(source, width, height, separator, ExtraSpacing);
@@ -353,7 +401,7 @@ static async Task<OcrTextBoxResponse?> RecognizeSeparatedDigitsAsync(
         {
             var result = await RecognizeImageAsync(engine, candidate);
             var text = BuildRecognizedText(result);
-            if (NumericReadingKey(text) is not { Length: 2 } key || !key.All(char.IsAsciiDigit))
+            if (NumericReadingKey(text) is not { } key || !IsDigitPair(key))
                 continue;
             if (agreedKey is not null && agreedKey != key)
                 return null;
@@ -370,10 +418,42 @@ static async Task<OcrTextBoxResponse?> RecognizeSeparatedDigitsAsync(
         }
     }
 
-    // The spacing fallback is for repeated digits that the regular recognizer left blank.
-    return families.Count >= 2 && agreedKey is { } repeated && repeated[0] == repeated[1] ? reading : null;
+    if (families.Count < 2 || agreedKey is null || reading is null) return null;
+    if (partialDigit is null) return agreedKey[0] == agreedKey[1] ? reading : null;
+    if (originalPair is not null && agreedKey != originalPair) return null;
+
+    var supported = CanUsePair(agreedKey, partialDigit.Value, digitIndex, layout)
+        && (agreedKey[0] != agreedKey[1] || layout.StrongMatch);
+    return supported && layout.CoversBothGlyphs(reading) ? reading : null;
 
     int RestoreX(int x) => x <= separator ? x : Math.Max(separator, x - ExtraSpacing);
+}
+
+static bool IsDigitPair(string value) => value.Length == 2 && value.All(char.IsAsciiDigit);
+
+static bool CanUsePair(string pair, char digit, int digitIndex, DigitPairLayout layout) =>
+    pair[0] == pair[1]
+        ? pair[0] == digit && layout.Similar
+        : digitIndex >= 0 && pair[digitIndex] == digit && !layout.StrongMatch;
+
+static int FindSurvivingDigitIndex(IReadOnlyList<OcrTextBoxResponse> boxes, char digit, DigitPairLayout layout)
+{
+    var singleDigit = digit.ToString();
+    var index = -1;
+    foreach (var box in boxes)
+    {
+        if (NumericReadingKey(box.Text) != singleDigit) continue;
+
+        var coversFirst = layout.Contains(box, layout.FirstCenter);
+        var coversSecond = layout.Contains(box, layout.SecondCenter);
+        if (coversFirst == coversSecond) continue;
+
+        var found = coversFirst ? 0 : 1;
+        if (index >= 0 && index != found) return -1;
+        index = found;
+    }
+
+    return index;
 }
 
 static byte[] WidenDigitSeparator(byte[] source, int width, int height, int separator, int extra)
@@ -396,7 +476,7 @@ static byte[] WidenDigitSeparator(byte[] source, int width, int height, int sepa
     return spaced;
 }
 
-static int? FindDigitSeparator(byte[] source, int width, int height)
+static DigitPairLayout? FindDigitPair(byte[] source, int width, int height, bool compareShapes)
 {
     if (width < 8 || height < 8) return null;
 
@@ -468,7 +548,38 @@ static int? FindDigitSeparator(byte[] source, int width, int height)
     if (Math.Abs(first.Top - second.Top) > 3 || Math.Abs(first.Bottom - second.Bottom) > 3)
         return null;
 
-    return (first.Right + second.Left) / 2;
+    var similar = true;
+    var strongMatch = true;
+    if (compareShapes)
+    {
+        // Repeated candidates must agree with the visible foreground masks.
+        const int SampleSize = 16;
+        var overlap = 0;
+        var union = 0;
+        for (var y = 0; y < SampleSize; y++)
+        {
+            var firstY = first.Top + (2 * y + 1) * (first.Bottom - first.Top + 1) / (2 * SampleSize);
+            var secondY = second.Top + (2 * y + 1) * (second.Bottom - second.Top + 1) / (2 * SampleSize);
+            for (var x = 0; x < SampleSize; x++)
+            {
+                var firstX = first.Left + (2 * x + 1) * (first.Right - first.Left) / (2 * SampleSize);
+                var secondX = second.Left + (2 * x + 1) * (second.Right - second.Left) / (2 * SampleSize);
+                var firstInk = direction * (luma[firstY * width + firstX] - background) >= threshold;
+                var secondInk = direction * (luma[secondY * width + secondX] - background) >= threshold;
+                if (firstInk || secondInk) union++;
+                if (firstInk && secondInk) overlap++;
+            }
+        }
+
+        similar = union > 0 && overlap * 3 >= union * 2;
+        // A full reading covering both glyphs can resolve small raster differences.
+        // With no such reading, require stronger shape agreement before widening.
+        strongMatch = union > 0 && overlap * 5 >= union * 4;
+    }
+
+    return new DigitPairLayout((first.Right + second.Left) / 2, (first.Left + first.Right) / 2,
+        (second.Left + second.Right) / 2,
+        (Math.Max(first.Top, second.Top) + Math.Min(first.Bottom, second.Bottom)) / 2, similar, strongMatch);
 }
 
 static int LumaPercentile(ReadOnlySpan<int> histogram, int rank)
@@ -859,6 +970,14 @@ internal enum OcrPixelMode
 }
 
 internal sealed record NumericReading(string Key, string Text, OcrResult Result, OcrImage Image, string Language);
+
+internal sealed record DigitPairLayout(int Separator, int FirstCenter, int SecondCenter, int CenterY, bool Similar, bool StrongMatch)
+{
+    internal bool Contains(OcrTextBoxResponse box, int centerX) =>
+        box.Left <= centerX && box.Left + box.Width > centerX && box.Top <= CenterY && box.Top + box.Height > CenterY;
+
+    internal bool CoversBothGlyphs(OcrTextBoxResponse box) => Contains(box, FirstCenter) && Contains(box, SecondCenter);
+}
 
 internal sealed record OcrImage(byte[] Pixels, int Width, int Height, int Scale, int Padding,
     int CopyStride = 0, OcrPixelMode Mode = OcrPixelMode.Preserve);

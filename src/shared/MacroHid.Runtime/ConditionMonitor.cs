@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Diagnostics;
 using MacroHid.Core;
 
 namespace MacroHid.Runtime;
@@ -188,17 +190,32 @@ public sealed class ConditionMonitor : IDisposable
 
     private void PollLoop(CancellationToken cancellationToken)
     {
-        try { PollCore(cancellationToken); }
+        var trace = directive.Condition is TextMatcher text
+            ? OcrConditionTrace.ForDirective(text, directive)
+            : null;
+        if (trace is not null)
+        {
+            var windows = string.Join(",", activationIntervals.Select(interval =>
+                $"{interval.Anchor}:{interval.Start.TotalMilliseconds:F0}..{interval.End?.TotalMilliseconds.ToString("F0") ?? "open"}"));
+            trace.Record("monitor-start", $"executionMode={directive.ExecutionMode}; windowsMs={windows}; steps={directive.ThenSteps.Count}");
+        }
+
+        try { PollCore(cancellationToken, trace); }
         catch (OperationCanceledException) { }
         catch (Exception ex)
         {
             failure = ex;
             active = false;
+            trace?.Record("error", $"error={OcrConditionTrace.Quote(ex.Message)}");
             try { stopAllRequested?.Invoke(); } catch { }
+        }
+        finally
+        {
+            trace?.Record("monitor-end", $"samples={trace.Samples}; triggered={triggered}; cancelled={cancellationToken.IsCancellationRequested}");
         }
     }
 
-    private void PollCore(CancellationToken cancellationToken)
+    private void PollCore(CancellationToken cancellationToken, OcrConditionTrace? trace)
     {
         // Expensive recognition must not compete with input timing at time-critical priority (1.6.0 did, see v16).
         using var precisionContext = v16
@@ -232,14 +249,26 @@ public sealed class ConditionMonitor : IDisposable
                         return;
                     }
 
-                    if (evaluator.Evaluate(directive.Condition, cancellationToken))
+                    var matched = trace is not null && directive.Condition is TextMatcher text
+                        && evaluator is CompositeConditionEvaluator composite
+                        ? composite.EvaluateText(text, cancellationToken, trace)
+                        : evaluator.Evaluate(directive.Condition, cancellationToken);
+                    if (matched)
                     {
                         ReportStartupGateWait(false);
                         triggered = true;
                         using var pauseLease = directive.ExecutionMode == ConditionExecutionMode.PauseMainTimeline
                             ? pauseCoordinator?.Pause()
                             : null;
+                        var actionsTrace = directive.ThenSteps.Count > 0 ? trace : null;
+                        if (actionsTrace is not null)
+                        {
+                            var children = string.Join(",", directive.ThenSteps.OfType<MacroCallStep>()
+                                .Take(4).Select(call => OcrConditionTrace.Quote(call.Macro)));
+                            actionsTrace.Record("actions-start", $"steps={directive.ThenSteps.Count}; childMacros=[{children}]");
+                        }
                         ExecuteThenSteps(cancellationToken);
+                        actionsTrace?.Record("actions-end", $"cancelled={cancellationToken.IsCancellationRequested}");
                         if (!continuous) return;
                         // Release conditions anchored to this condition after its first actions finish.
                         timeline?.MarkFinished(conditionIndex, clock.GetTimestamp());
@@ -553,9 +582,12 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
     private readonly Func<TemplateMatcher, bool>? templateEvaluator;
     private readonly Func<PixelHashMatcher, bool>? pixelHashEvaluator;
     private readonly Func<TextMatcher, bool>? customTextEvaluator;
+    private readonly Func<ScreenRegion, PixelFrame>? captureOcrFrame;
+    private readonly string ocrLogContext = "scope=condition";
     private readonly Lazy<PaddleOcrBridge> ocrBridge = new(() => new PaddleOcrBridge());
     private readonly PixelFrameCache frames = new();
     private readonly RecentEvaluationCache<(ScreenRegion Region, string Language, bool PreferNumeric), OcrRecognitionResult> recognition = new();
+    private readonly Lazy<ConcurrentDictionary<TextMatcher, OcrConditionTrace>> inlineOcrTraces = new(() => new());
 
     public CompositeConditionEvaluator(
         Func<PixelCondition, bool>? pixelEvaluator = null,
@@ -569,6 +601,13 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
         customTextEvaluator = textEvaluator;
     }
 
+    internal CompositeConditionEvaluator(Func<ScreenRegion, PixelFrame> captureOcrFrame, string ocrLogContext)
+        : this()
+    {
+        this.captureOcrFrame = captureOcrFrame;
+        this.ocrLogContext = ocrLogContext;
+    }
+
     public bool Evaluate(IConditionMatcher matcher, CancellationToken cancellationToken = default)
     {
         cancellationToken.ThrowIfCancellationRequested();
@@ -577,7 +616,7 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
             PixelMatcher pixel => EvaluatePixel(pixel),
             TemplateMatcher template => templateEvaluator?.Invoke(template) ?? EvaluateTemplate(template, cancellationToken),
             PixelHashMatcher hash => pixelHashEvaluator?.Invoke(hash) ?? EvaluatePixelHash(hash, cancellationToken),
-            TextMatcher text => customTextEvaluator?.Invoke(text) ?? EvaluateText(text, cancellationToken),
+            TextMatcher text => EvaluateText(text, cancellationToken),
             _ => false
         };
     }
@@ -615,18 +654,33 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
         return current.Length != 0 && PixelHashEngine.CompareSimilarity(current, hash.ReferenceHash) >= hash.SimilarityThreshold;
     }
 
-    private bool EvaluateText(TextMatcher text, CancellationToken cancellationToken)
+    internal bool EvaluateText(TextMatcher text, CancellationToken cancellationToken, OcrConditionTrace? trace = null)
     {
-        if (string.IsNullOrWhiteSpace(text.ExpectedText) || !ocrBridge.Value.IsAvailable)
+        cancellationToken.ThrowIfCancellationRequested();
+        if (customTextEvaluator is not null)
         {
-            return false;
+            return customTextEvaluator.Invoke(text);
         }
 
+        trace ??= inlineOcrTraces.Value.GetOrAdd(text, static (matcher, context) => new OcrConditionTrace(matcher, context), ocrLogContext);
+        var evaluationStarted = Stopwatch.GetTimestamp();
+        var result = RecognizeText(text, cancellationToken);
+        var matched = result.Success && PaddleOcrBridge.TextMatches(result.Text, text.ExpectedText, text.Contains, text.UseRegex);
+        trace.Sample(result, matched, evaluationStarted);
+        return matched;
+    }
+
+    private OcrRecognitionResult RecognizeText(TextMatcher text, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(text.ExpectedText))
+            return new(false, false, "Unavailable", string.Empty, "expected text is empty");
+        if (!ocrBridge.Value.IsAvailable)
+            return new(false, false, "Unavailable", string.Empty, ocrBridge.Value.StatusText);
+
         var preferNumeric = PaddleOcrBridge.IsNumericCondition(text);
-        var result = recognition.Get((text.Region, text.Language, preferNumeric), () =>
-            ocrBridge.Value.RecognizeWithDiagnosticsAsync(text.Region, text.Language, cancellationToken, preferNumeric)
+        return recognition.Get((text.Region, text.Language, preferNumeric), () =>
+            ocrBridge.Value.RecognizeWithDiagnosticsAsync(text.Region, text.Language, cancellationToken, preferNumeric, captureOcrFrame)
                 .GetAwaiter().GetResult(), cancellationToken);
-        return result.Success && PaddleOcrBridge.TextMatches(result.Text, text.ExpectedText, text.Contains, text.UseRegex);
     }
 
     public void Dispose()

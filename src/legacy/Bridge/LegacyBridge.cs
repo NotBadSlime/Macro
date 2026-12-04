@@ -50,6 +50,7 @@ public sealed class LegacyBridge : ILegacyRuntime
     public void SetEffectHost(ILegacyEffectHost host)
     {
         effectHost = host;
+        LegacyOcrConditions.Host = host as ILegacyOcrHost;
 #if LEGACY_EXTERNAL_HOOK
         LegacyExternalStep.Executor = host.Execute;
 #endif
@@ -208,6 +209,29 @@ public sealed class LegacyBridge : ILegacyRuntime
         }
 
         public void Dispose() => inner.Dispose();
+    }
+}
+
+internal sealed class LegacyOcrConditions : IDisposable
+{
+    internal static ILegacyOcrHost? Host { private get; set; }
+    private readonly Lazy<ILegacyOcrSession?> session = new(() => Host?.OpenOcrSession(LegacySnapshot.Version, Capture));
+
+    internal bool? Evaluate(TextMatcher text, CancellationToken cancellationToken = default)
+    {
+        var region = text.Region;
+        return session.Value?.Evaluate(
+            new LegacyOcrRegion(region.TopLeft.X, region.TopLeft.Y, region.Width, region.Height),
+            text.ExpectedText, text.Contains, text.Language, text.UseRegex, cancellationToken);
+    }
+
+    private static byte[]? Capture(LegacyOcrRegion region) =>
+        ScreenCaptureService.CaptureRegion(ScreenRegion.FromRect(
+            region.X, region.Y, region.X + region.Width, region.Y + region.Height));
+
+    public void Dispose()
+    {
+        if (session.IsValueCreated) session.Value?.Dispose();
     }
 }
 

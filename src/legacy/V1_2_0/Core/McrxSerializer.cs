@@ -387,6 +387,7 @@ public static class McrxSerializer
                 obj["expectedText"] = text.ExpectedText;
                 obj["contains"] = text.Contains;
                 obj["language"] = text.Language;
+                if (text.UseRegex) obj["useRegex"] = true;
                 break;
         }
     }

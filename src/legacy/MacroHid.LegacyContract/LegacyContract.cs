@@ -30,6 +30,20 @@ public interface ILegacyEffectHost
     void Execute(string stepJson, CancellationToken cancellationToken);
 }
 
+public readonly record struct LegacyOcrRegion(int X, int Y, int Width, int Height);
+
+/// <summary>The current OCR condition service. The playback engine supplies BGRA pixels from its own capture context.</summary>
+public interface ILegacyOcrHost
+{
+    ILegacyOcrSession OpenOcrSession(string playbackVersion, Func<LegacyOcrRegion, byte[]?> captureRegion);
+}
+
+public interface ILegacyOcrSession : IDisposable
+{
+    bool Evaluate(LegacyOcrRegion region, string expectedText, bool contains, string language, bool useRegex,
+        CancellationToken cancellationToken);
+}
+
 public interface ILegacyRuntime
 {
     /// <summary>The release, for example "1.4.1".</summary>

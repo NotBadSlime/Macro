@@ -94,7 +94,8 @@ public sealed class PaddleOcrBridge : IDisposable
         ScreenRegion region,
         string language,
         CancellationToken cancellationToken,
-        bool preferNumeric)
+        bool preferNumeric,
+        Func<ScreenRegion, PixelFrame>? captureFrame = null)
     {
         OcrRecognitionResult Publish(OcrRecognitionResult result) =>
             PublishRecognition(result with { Region = region, Language = language });
@@ -115,7 +116,7 @@ public sealed class PaddleOcrBridge : IDisposable
                 "OCR region is only 1×1 pixel"));
         }
 
-        using var frame = ScreenCaptureService.CaptureFrame(region);
+        using var frame = captureFrame is null ? ScreenCaptureService.CaptureFrame(region) : captureFrame(region);
         var pixels = frame.Bytes;
         if (frame.Count == 0)
         {
