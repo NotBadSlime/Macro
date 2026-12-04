@@ -2,6 +2,7 @@ using System.Runtime.InteropServices.WindowsRuntime;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
+using System.Text.RegularExpressions;
 using Windows.Globalization;
 using Windows.Graphics.Imaging;
 using Windows.Media.Ocr;
@@ -45,10 +46,11 @@ while (await Console.In.ReadLineAsync() is { } line)
         }
 
         var pixels = Convert.FromBase64String(request.Pixels);
-        var candidates = PrepareOcrCandidates(pixels, request.Width, request.Height);
+        var candidates = PrepareOcrCandidates(pixels, request.Width, request.Height, request.PreferNumeric).ToArray();
         var bestText = string.Empty;
         var bestScore = int.MinValue;
         IReadOnlyList<OcrTextBoxResponse> bestBoxes = [];
+        var numericReadings = new List<NumericReading>();
 
         foreach (var engine in engines)
         {
@@ -56,6 +58,11 @@ while (await Console.In.ReadLineAsync() is { } line)
             {
                 var result = await RecognizeImageAsync(engine, candidate);
                 var text = BuildRecognizedText(result);
+                if (request.PreferNumeric && NumericReadingKey(text) is { } key)
+                {
+                    numericReadings.Add(new NumericReading(key, text, result, candidate, engine.RecognizerLanguage.LanguageTag));
+                }
+
                 var score = ScoreOcrText(text);
                 if (score > bestScore || (score == bestScore && text.Length > bestText.Length))
                 {
@@ -64,6 +71,37 @@ while (await Console.In.ReadLineAsync() is { } line)
                     bestBoxes = BuildOcrBoxes(result, candidate, request.Width, request.Height);
                 }
             }
+        }
+
+        if (numericReadings.Count > 0)
+        {
+            var ranked = numericReadings.GroupBy(reading => reading.Key)
+                .Select(group => new
+                {
+                    Reading = group.OrderByDescending(reading => reading.Text.Contains(':') || reading.Text.Contains('：'))
+                        .ThenBy(reading => reading.Image.Mode)
+                        .ThenBy(reading => reading.Text.Length).First(),
+                    Families = group.Select(reading => ReadingFamily(reading.Image.Mode)).Distinct().Count(),
+                    Languages = group.Select(reading => reading.Language).Distinct(StringComparer.OrdinalIgnoreCase).Count(),
+                    Votes = group.Count(),
+                    DigitCount = group.Key.Count(char.IsAsciiDigit)
+                })
+                .OrderByDescending(group => group.Families)
+                .ThenByDescending(group => group.Languages)
+                .ThenByDescending(group => group.Votes)
+                .ThenByDescending(group => group.DigitCount)
+                .Take(2).ToArray();
+            var best = ranked[0];
+            if (ranked.Length > 1 && best.Families == ranked[1].Families && best.Languages == ranked[1].Languages
+                && best.Votes == ranked[1].Votes
+                && best.DigitCount == ranked[1].DigitCount)
+            {
+                WriteResponse(string.Empty, "numeric OCR candidates disagree");
+                continue;
+            }
+
+            bestText = best.Reading.Text;
+            bestBoxes = BuildOcrBoxes(best.Reading.Result, best.Reading.Image, request.Width, request.Height);
         }
 
         if (bestScore == int.MinValue && Math.Max(request.Width, request.Height) < 120)
@@ -112,9 +150,10 @@ static IReadOnlyList<OcrEngine> GetEngines(string? language, Dictionary<string, 
 
     var engines = new List<OcrEngine>();
     var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    var seenLanguages = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
     foreach (var tag in languageTags)
     {
-        if (seen.Add(tag) && GetEngine(tag, cache) is { } engine)
+        if (seen.Add(tag) && GetEngine(tag, cache) is { } engine && seenLanguages.Add(engine.RecognizerLanguage.LanguageTag))
         {
             engines.Add(engine);
         }
@@ -204,19 +243,91 @@ static int ScoreOcrText(string text)
     return (lettersOrDigits * 20) + trimmed.Length - (other * 8);
 }
 
-static IReadOnlyList<OcrImage> PrepareOcrCandidates(byte[] source, int width, int height) =>
-    [
-        PrepareOcrPixels(source, width, height, OcrPixelMode.Preserve, out var preserveWidth, out var preserveHeight)
-            .ToImage(preserveWidth, preserveHeight, width, height),
-        PrepareOcrPixels(source, width, height, OcrPixelMode.Grayscale, out var grayscaleWidth, out var grayscaleHeight)
-            .ToImage(grayscaleWidth, grayscaleHeight, width, height),
-        PrepareOcrPixels(source, width, height, OcrPixelMode.ContrastStretch, out var stretchWidth, out var stretchHeight)
-            .ToImage(stretchWidth, stretchHeight, width, height),
-        PrepareOcrPixels(source, width, height, OcrPixelMode.Threshold, out var thresholdWidth, out var thresholdHeight)
-            .ToImage(thresholdWidth, thresholdHeight, width, height),
-        PrepareOcrPixels(source, width, height, OcrPixelMode.AutoInvertThreshold, out var invertWidth, out var invertHeight)
-            .ToImage(invertWidth, invertHeight, width, height)
-    ];
+static IEnumerable<OcrImage> PrepareOcrCandidates(byte[] source, int width, int height, bool preferNumeric)
+{
+    foreach (var mode in Enum.GetValues<OcrPixelMode>())
+    {
+        if (mode == OcrPixelMode.SmoothGrayscale)
+        {
+            if (preferNumeric && width <= 160 && height <= 64)
+                yield return PrepareSmoothNumericCrop(source, width, height);
+            continue;
+        }
+
+        var pixels = PrepareOcrPixels(source, width, height, mode, out var preparedWidth, out var preparedHeight);
+        yield return pixels.ToImage(preparedWidth, preparedHeight, width, height) with { Mode = mode };
+    }
+}
+
+static int ReadingFamily(OcrPixelMode mode) => mode switch
+{
+    OcrPixelMode.Preserve => 0,
+    OcrPixelMode.Grayscale or OcrPixelMode.ContrastStretch => 1,
+    OcrPixelMode.SmoothGrayscale => 2,
+    _ => 3
+};
+
+static OcrImage PrepareSmoothNumericCrop(byte[] source, int width, int height)
+{
+    const int Padding = 32;
+    const int Scale = 4;
+    const int Channels = 4;
+    var outputWidth = width * Scale + Padding * 2;
+    var outputHeight = height * Scale + Padding * 2;
+    var gray = new byte[width * height];
+    var (min, max, average) = EstimateLumaRange(source, width, height);
+    var contrast = Math.Max(1, max - min);
+    for (var i = 0; i < gray.Length; i++)
+    {
+        var offset = i * Channels;
+        var luma = (source[offset] * 114 + source[offset + 1] * 587 + source[offset + 2] * 299) / 1000;
+        var adjusted = Math.Clamp((luma - min) * 255 / contrast, 0, 255);
+        gray[i] = (byte)(average < 128 ? 255 - adjusted : adjusted);
+    }
+
+    var output = new byte[outputWidth * outputHeight * Channels];
+    Array.Fill(output, (byte)255);
+    for (var y = 0; y < height * Scale; y++)
+    {
+        var sourceY = Math.Clamp((y + 0.5) / Scale - 0.5, 0, height - 1);
+        var top = (int)sourceY;
+        var bottom = Math.Min(top + 1, height - 1);
+        var yWeight = sourceY - top;
+        for (var x = 0; x < width * Scale; x++)
+        {
+            var sourceX = Math.Clamp((x + 0.5) / Scale - 0.5, 0, width - 1);
+            var left = (int)sourceX;
+            var right = Math.Min(left + 1, width - 1);
+            var xWeight = sourceX - left;
+            var topValue = gray[top * width + left] * (1 - xWeight) + gray[top * width + right] * xWeight;
+            var bottomValue = gray[bottom * width + left] * (1 - xWeight) + gray[bottom * width + right] * xWeight;
+            var value = (byte)Math.Round(topValue * (1 - yWeight) + bottomValue * yWeight);
+            var offset = ((y + Padding) * outputWidth + x + Padding) * Channels;
+            output[offset] = output[offset + 1] = output[offset + 2] = value;
+        }
+    }
+
+    return new OcrImage(output, outputWidth, outputHeight, Scale, Padding, Mode: OcrPixelMode.SmoothGrayscale);
+}
+
+static string? NumericReadingKey(string text)
+{
+    var digits = new StringBuilder(text.Length);
+    foreach (var rune in text.Trim().EnumerateRunes())
+    {
+        if (Rune.IsDigit(rune)) digits.Append((char)('0' + (int)Rune.GetNumericValue(rune)));
+        else if (rune.Value is ':' or '：') digits.Append(':');
+        else if (Rune.GetUnicodeCategory(rune) == System.Globalization.UnicodeCategory.SpaceSeparator || rune.Value == '\t')
+            digits.Append(' ');
+        else return null;
+    }
+
+    var reading = Regex.Replace(digits.ToString(), " +", " ");
+    if (Regex.IsMatch(reading, @"\A[0-9](?: [0-9])+\z")) return reading.Replace(" ", "");
+    var clock = Regex.Match(reading, @"\A([0-9]{1,2})(?: *: *| )([0-5] ?[0-9])\z");
+    if (clock.Success) return clock.Groups[1].Value + ":" + clock.Groups[2].Value.Replace(" ", "");
+    return Regex.IsMatch(reading, @"\A[0-9]+(?: [0-9]+)*\z") ? reading : null;
+}
 
 // If single crops all return empty, a recognizer may still read isolated glyphs with more context.
 // Copies are only used to confirm a reading within one crop, never as the returned text or coordinates.
@@ -577,6 +688,7 @@ public sealed class OcrRequest
     public int Height { get; set; }
     public string Pixels { get; set; } = string.Empty;
     public string Language { get; set; } = "ch";
+    public bool PreferNumeric { get; set; }
 }
 
 public sealed record OcrTextBoxResponse(string Text, int Left, int Top, int Width, int Height);
@@ -589,10 +701,14 @@ internal enum OcrPixelMode
     Grayscale,
     ContrastStretch,
     Threshold,
-    AutoInvertThreshold
+    AutoInvertThreshold,
+    SmoothGrayscale
 }
 
-internal sealed record OcrImage(byte[] Pixels, int Width, int Height, int Scale, int Padding, int CopyStride = 0);
+internal sealed record NumericReading(string Key, string Text, OcrResult Result, OcrImage Image, string Language);
+
+internal sealed record OcrImage(byte[] Pixels, int Width, int Height, int Scale, int Padding,
+    int CopyStride = 0, OcrPixelMode Mode = OcrPixelMode.Preserve);
 
 internal static class OcrImageExtensions
 {

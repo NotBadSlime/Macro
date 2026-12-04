@@ -3616,6 +3616,22 @@ static void NumericOcrGateRequiresFullTarget()
 
     Assert.True(PaddleOcrBridge.TextMatches("45", "𝟜𝟝", contains: false));
 
+    foreach (var reading in new[] { "56", "00:56", "00 ： 56", "00 56" })
+    {
+        Assert.False(PaddleOcrBridge.TextMatches(reading, "46", contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(reading, "00:46", contains: true));
+        Assert.False(PaddleOcrBridge.TextMatches(reading, "00:46", contains: false));
+    }
+
+    Assert.True(PaddleOcrBridge.TextMatches("4 6", "46", contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("00:４ ６", "46"));
+    Assert.False(PaddleOcrBridge.TextMatches("4\r\n6", "46"));
+    Assert.False(PaddleOcrBridge.TextMatches("剩余56秒", "剩余46秒"));
+    Assert.False(PaddleOcrBridge.TextMatches("54 54!", "45!"));
+    Assert.True(PaddleOcrBridge.TextMatches("00 ： ４６", "00:46", contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("剩余 46 秒", "剩余46秒", contains: false));
+    Assert.True(PaddleOcrBridge.TextMatches("剩余 00 ： 46", "00:46"));
+
     const long frequency = 1_000_000;
     var clock = new FakeHighResolutionClock(frequency);
     var delay = new ImmediatePlaybackDelayStrategy(clock);

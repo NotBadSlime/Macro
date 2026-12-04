@@ -555,7 +555,7 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
     private readonly Func<TextMatcher, bool>? customTextEvaluator;
     private readonly Lazy<PaddleOcrBridge> ocrBridge = new(() => new PaddleOcrBridge());
     private readonly PixelFrameCache frames = new();
-    private readonly RecentEvaluationCache<(ScreenRegion Region, string Language), OcrRecognitionResult> recognition = new();
+    private readonly RecentEvaluationCache<(ScreenRegion Region, string Language, bool PreferNumeric), OcrRecognitionResult> recognition = new();
 
     public CompositeConditionEvaluator(
         Func<PixelCondition, bool>? pixelEvaluator = null,
@@ -622,8 +622,10 @@ public sealed class CompositeConditionEvaluator : IConditionEvaluator, IDisposab
             return false;
         }
 
-        var result = recognition.Get((text.Region, text.Language), () =>
-            ocrBridge.Value.RecognizeWithDiagnosticsAsync(text.Region, text.Language, cancellationToken).GetAwaiter().GetResult(), cancellationToken);
+        var preferNumeric = PaddleOcrBridge.IsNumericCondition(text);
+        var result = recognition.Get((text.Region, text.Language, preferNumeric), () =>
+            ocrBridge.Value.RecognizeWithDiagnosticsAsync(text.Region, text.Language, cancellationToken, preferNumeric)
+                .GetAwaiter().GetResult(), cancellationToken);
         return result.Success && PaddleOcrBridge.TextMatches(result.Text, text.ExpectedText, text.Contains, text.UseRegex);
     }
 
