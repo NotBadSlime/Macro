@@ -71,8 +71,14 @@
                             <ColumnDefinition Width="8" />
                             <ColumnDefinition Width="*" />
                         </Grid.ColumnDefinitions>
-                        <TextBox x:Name="MoveXBox" Height="30" />
-                        <TextBox x:Name="MoveYBox" Grid.Column="2" Height="30" />
+                        <DockPanel>
+                            <TextBlock Text="X" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="MoveXBox" Height="30" MinWidth="0" Padding="5,0" AutomationProperties.Name="X" />
+                        </DockPanel>
+                        <DockPanel Grid.Column="2">
+                            <TextBlock Text="Y" Foreground="{DynamicResource SecondaryText}" VerticalAlignment="Center" Margin="0,0,6,0" />
+                            <TextBox x:Name="MoveYBox" Height="30" MinWidth="0" Padding="5,0" AutomationProperties.Name="Y" />
+                        </DockPanel>
                     </Grid>
                 </StackPanel>
 
@@ -382,6 +388,25 @@
                         <TextBox x:Name="MouseCurveOffsetBox"
                                  Height="30"
                                  AutomationProperties.LabeledBy="{Binding ElementName=MouseCurveOffsetLabelText}" />
+                        <Border x:Name="TrajectoryPreview" CornerRadius="6" Margin="0,7,0,0" Padding="5"
+                                Background="{DynamicResource StudioChrome}" BorderBrush="{DynamicResource PanelBorder}"
+                                BorderThickness="1" Visibility="Collapsed">
+                            <StackPanel>
+                                <Viewbox Height="76" Stretch="Uniform">
+                                    <Canvas Width="198" Height="76" IsHitTestVisible="False">
+                                        <Line x:Name="TrajectoryGuide" Stroke="{DynamicResource SecondaryText}"
+                                              StrokeDashArray="3 4" Opacity="0.55" />
+                                        <Polyline x:Name="TrajectoryLine" Stroke="{DynamicResource Accent}"
+                                                  StrokeLineJoin="Round" StrokeThickness="2" />
+                                        <Ellipse x:Name="TrajectoryStart" Width="7" Height="7" StrokeThickness="2"
+                                                 Fill="{DynamicResource StudioChrome}" Stroke="{DynamicResource Accent}" />
+                                        <Polygon x:Name="TrajectoryEnd" Fill="{DynamicResource Accent}" />
+                                    </Canvas>
+                                </Viewbox>
+                                <TextBlock x:Name="TrajectorySummary" FontSize="11" TextAlignment="Center" TextWrapping="Wrap"
+                                           Foreground="{DynamicResource SecondaryText}" />
+                            </StackPanel>
+                        </Border>
                         <TextBlock x:Name="SmoothMousePathHintText"
                                    Margin="0,4,0,0"
                                    Foreground="{DynamicResource SecondaryText}"

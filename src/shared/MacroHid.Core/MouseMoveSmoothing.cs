@@ -32,6 +32,10 @@ public static class MouseMoveSmoothing
     {
         var ticks = duration.Ticks;
         var sampleCount = (int)Math.Min(MaxPathSamples, 1 + (ticks - 1) / PathSampleIntervalTicks);
+        // A curved segment needs a sample at t = 1/2, otherwise short moves
+        // can miss most (or all) of the requested bow. Keep the endpoint deadline.
+        if (curveOffset != 0 && (sampleCount & 1) != 0 && ticks >= 2 * TimeSpan.TicksPerMillisecond)
+            sampleCount++;
         var length = Math.Sqrt((double)x * x + (double)y * y);
         var normalX = -((double)y) / length;
         var normalY = x / length;

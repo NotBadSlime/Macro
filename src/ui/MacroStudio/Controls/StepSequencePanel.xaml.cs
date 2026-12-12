@@ -102,6 +102,8 @@ public partial class StepSequencePanel : UserControl
     public event Action? RedoRequested;
     public event Action? ClearRequested;
     public event Action<int>? StepSelectionChanged;
+    internal event Action? AddActionRequested;
+    internal int RowCount => displayRows.Count;
     public event Action<MacroActionTemplateKind, string, int>? ActionTemplateDropped;
     public event Action<string, string, int>? MacroLibraryDropped;
     public event Action<string>? OpenReferencedMacroRequested;
@@ -178,6 +180,7 @@ public partial class StepSequencePanel : UserControl
         StepDeleteText.Text = LocalizationService.Get("Delete");
         StepClearText.Text = LocalizationService.Get("ClearAll");
         EmptySequenceOverlayText.Text = LocalizationService.Get("DropActionsHint");
+        EmptyAddActionButton.ToolTip = LocalizationService.Get("StudioAddAction");
         EnterSubmacroMenuItem.Header = LocalizationService.Get("EnterSubmacro");
         InlineStepEditor.ApplyLocalization();
         stepInspector?.ApplyLocalization();
@@ -211,13 +214,17 @@ public partial class StepSequencePanel : UserControl
         ReturnPreviousMacroButton.IsEnabled = canReturn;
     }
 
+    private bool historyCanUndo, historyCanRedo;
+
     public void SetCanUndo(bool canUndo)
     {
+        historyCanUndo = canUndo;
         StepUndoButton.IsEnabled = canUndo && !isReadOnly;
     }
 
     public void SetCanRedo(bool canRedo)
     {
+        historyCanRedo = canRedo;
         StepRedoButton.IsEnabled = canRedo && !isReadOnly;
     }
 
@@ -225,12 +232,9 @@ public partial class StepSequencePanel : UserControl
     {
         isReadOnly = value;
         StepList.AllowDrop = !value;
-        StepUndoButton.IsEnabled = !value && StepUndoButton.IsEnabled;
-        StepRedoButton.IsEnabled = !value && StepRedoButton.IsEnabled;
-        StepUpButton.IsEnabled = !value;
-        StepDownButton.IsEnabled = !value;
-        StepDeleteButton.IsEnabled = !value;
-        StepClearButton.IsEnabled = !value;
+        EmptyAddActionButton.IsEnabled = !value;
+        StepUndoButton.IsEnabled = !value && historyCanUndo;
+        StepRedoButton.IsEnabled = !value && historyCanRedo;
         if (value)
         {
             InlineStepEditorPopup.IsOpen = false;
@@ -580,6 +584,11 @@ public partial class StepSequencePanel : UserControl
         RefreshSelectedStepText();
         StepSelectionChanged?.Invoke(SelectedStepIndex);
         ScheduleStepInspectorRefresh();
+    }
+
+    private void EmptyAddAction_Click(object sender, RoutedEventArgs e)
+    {
+        if (!isReadOnly && RowCount == 0) AddActionRequested?.Invoke();
     }
 
     private void StepList_Drop(object sender, DragEventArgs e)
@@ -2046,19 +2055,16 @@ public partial class StepSequencePanel : UserControl
 
     private static IReadOnlyList<IReadOnlyList<int>> NormalizeSourcePaths(IReadOnlyList<IReadOnlyList<int>> sourcePaths)
     {
-        var unique = new List<IReadOnlyList<int>>();
-        foreach (var path in sourcePaths.Where(path => path.Count > 0).Select(path => path.ToArray()))
+        // Lexicographic order places every descendant immediately after its parent.
+        // Selection feedback must not compare every pair of rows on Ctrl+A.
+        var ordered = sourcePaths.Where(path => path.Count > 0).ToList();
+        ordered.Sort(StepPathComparer.Instance);
+        var unique = new List<IReadOnlyList<int>>(ordered.Count);
+        foreach (var path in ordered)
         {
-            if (!unique.Any(existing => PathsEqual(existing, path)))
-            {
-                unique.Add(path);
-            }
+            if (unique.Count == 0 || !PathStartsWith(path, unique[^1])) unique.Add(path.ToArray());
         }
-
-        unique.Sort(StepPathComparer.Instance);
-        return unique
-            .Where(path => !unique.Any(other => !PathsEqual(path, other) && PathStartsWith(path, other)))
-            .ToList();
+        return unique;
     }
 
     private static bool IsMultiSelectionGesture()

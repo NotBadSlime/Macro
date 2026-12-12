@@ -42,7 +42,7 @@ public partial class StepSequencePanel
 
     private void ScheduleStepInspectorRefresh()
     {
-        if (stepInspector is null || pendingInspectorRefresh?.Status == DispatcherOperationStatus.Pending) return;
+        if (pendingInspectorRefresh?.Status == DispatcherOperationStatus.Pending) return;
         pendingInspectorRefresh = Dispatcher.BeginInvoke(DispatcherPriority.DataBind, (Action)RefreshStepInspector);
     }
 
@@ -51,12 +51,27 @@ public partial class StepSequencePanel
         if (pendingInspectorRefresh?.Status == DispatcherOperationStatus.Pending)
             pendingInspectorRefresh.Abort();
         pendingInspectorRefresh = null;
+        RefreshSelectionCommands();
         if (stepInspector is null) return;
 
         if (TryGetInspectorSelection(out var row, out var step))
             stepInspector.SetSelection(row, step, isReadOnly);
         else
             stepInspector.SetSelection(null, null, isReadOnly);
+    }
+
+    private void RefreshSelectionCommands()
+    {
+        StepClearButton.IsEnabled = !isReadOnly && (RowCount > 0 || ClearRequested is not null);
+        StepUpButton.IsEnabled = StepDownButton.IsEnabled = StepDeleteButton.IsEnabled = false;
+        if (isReadOnly || StepList.SelectedItems.Count == 0) return;
+        var paths = GetSelectedStepPaths();
+        if (paths.Count == 0 || paths.Any(path => MacroStepTreeEditor.GetAtPath(steps, path) is ParallelBranchStep)) return;
+        StepDeleteButton.IsEnabled = true;
+        if (!AreSameParent(paths)) return;
+        var parent = paths[0].Take(paths[0].Count - 1).ToArray();
+        StepUpButton.IsEnabled = paths.Min(path => path[^1]) > 0;
+        StepDownButton.IsEnabled = paths.Max(path => path[^1]) < GetChildCount(steps, parent) - 1;
     }
 
     private bool TryGetInspectorSelection(out StepDisplayItem row, out MacroStep step)

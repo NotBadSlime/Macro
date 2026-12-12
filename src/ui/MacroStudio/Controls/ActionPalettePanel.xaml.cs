@@ -136,8 +136,32 @@ public partial class ActionPalettePanel : UserControl
             UpdateActionSearch();
     }
 
+    internal void FocusSearch()
+    {
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Input, new Action(() =>
+        {
+            if (!ActionSearchBox.IsVisible || !ActionSearchBox.IsEnabled) return;
+            ActionSearchBox.BringIntoView();
+            ActionSearchBox.Focus();
+            ActionSearchBox.SelectAll();
+        }));
+    }
+
     private void ActionSearchBox_PreviewKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key is Key.Down or Key.Enter && !isReadOnly && Keyboard.Modifiers == ModifierKeys.None)
+        {
+            var matches = searchSections.SelectMany(s => s.Grid.Children.OfType<Button>())
+                .Where(button => button.IsVisible && button.IsEnabled).Take(2).ToArray();
+            if (matches.Length == 0) return;
+            e.Handled = true;
+            if (e.Key == Key.Enter && matches.Length == 1 && !string.IsNullOrWhiteSpace(ActionSearchBox.Text)
+                && TryParseKind(matches[0].Tag?.ToString(), out var kind))
+                ActionClicked?.Invoke(kind);
+            else
+                matches[0].Focus();
+            return;
+        }
         if (e.Key != Key.Escape || ActionSearchBox.Text.Length == 0) return;
         ActionSearchBox.Clear();
         e.Handled = true;

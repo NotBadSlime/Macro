@@ -7,7 +7,7 @@
             <RowDefinition Height="Auto" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
-        <StackPanel x:Name="EditorHeaderStack" Margin="0,0,0,10">
+        <StackPanel x:Name="EditorHeaderStack" Margin="0,0,0,6">
             <TextBlock x:Name="LibraryPathLabelText" Text="宏路径" Visibility="Collapsed" />
             <TextBox x:Name="LibraryPathBox" Height="25" MinWidth="0" Background="Transparent" BorderBrush="Transparent"
                      Padding="2,0,4,0" Foreground="{DynamicResource SecondaryText}" FontSize="12"
@@ -15,39 +15,82 @@
                      ToolTip="数据库 > 文件夹 > 宏名。回车后宏数据库会跳到对应位置。"
                      LostFocus="LibraryPathBox_LostFocus" KeyDown="LibraryPathBox_KeyDown" />
             <TextBlock x:Name="NameLabelText" Text="名称" Visibility="Collapsed" />
-            <TextBox x:Name="MacroNameBox" Height="51" MinWidth="0" Background="Transparent" BorderBrush="Transparent"
-                     Padding="1,0,4,0" FontSize="34" FontWeight="Bold"
-                     AutomationProperties.LabeledBy="{Binding ElementName=NameLabelText}"
-                     LostFocus="MacroNameBox_LostFocus" KeyDown="MacroNameBox_KeyDown" />
+            <DockPanel>
+                <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                    <Button x:Name="SaveLibraryButton" Style="{StaticResource CommandBarButton}"
+                            MinWidth="32" Height="32" Padding="6,0" Margin="0,0,4,0" Click="SaveLibrary_Click"
+                            AutomationProperties.Name="{Binding Text, ElementName=SaveLabel}"
+                            ToolTip="{Binding Text, ElementName=SaveLabel}" ToolTipService.ShowOnDisabled="True">
+                        <StackPanel Orientation="Horizontal">
+                            <Path Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}"
+                                  Data="M2,2 H11 L14,5 V14 H2 Z M5,2 V6 H10 V2 M5,14 V9 H11 V14"
+                                  StrokeThickness="1.35" StrokeLineJoin="Round" VerticalAlignment="Center" />
+                            <TextBlock x:Name="SaveLabel" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Button>
+                    <ToggleButton x:Name="MacroLockButton" Style="{StaticResource ToolToggleButton}"
+                                  Height="32" MinWidth="32" BorderThickness="0"
+                                  AutomationProperties.Name="{Binding Text, ElementName=LockLabel}"
+                                  Click="MacroLockButton_Click">
+                        <StackPanel Orientation="Horizontal" Margin="7,0">
+                            <Path x:Name="LockGlyph" Stroke="{Binding Foreground,RelativeSource={RelativeSource AncestorType=ToggleButton}}"
+                                  StrokeThickness="1.35" StrokeLineJoin="Round" StrokeEndLineCap="Round"
+                                  VerticalAlignment="Center" />
+                            <TextBlock x:Name="LockLabel" Margin="6,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </ToggleButton>
+                </StackPanel>
+                <TextBox x:Name="MacroNameBox" Height="48" MinWidth="0" Background="Transparent" BorderBrush="Transparent"
+                         Padding="1,0,4,0" FontSize="30" FontWeight="Bold"
+                         AutomationProperties.LabeledBy="{Binding ElementName=NameLabelText}"
+                         ToolTip="{Binding Text,RelativeSource={RelativeSource Self}}"
+                         LostFocus="MacroNameBox_LostFocus" KeyDown="MacroNameBox_KeyDown" />
+            </DockPanel>
             <TextBlock x:Name="StandaloneConditionLabel" Text="条件宏" Visibility="Collapsed"
                        Margin="3,3,0,0" Foreground="{DynamicResource StudioSignal}" FontSize="12" FontWeight="SemiBold" />
-            <StackPanel x:Name="SequenceStats" Orientation="Horizontal" Margin="3,3,0,0">
-                <TextBlock x:Name="StepCountText" Text="0" Foreground="{DynamicResource SecondaryText}" FontSize="12" />
-                <TextBlock x:Name="ScheduledStepsLabelText" Text="计划步骤" Foreground="{DynamicResource SecondaryText}"
-                           FontSize="12" Margin="5,0,0,0" />
-                <Border Background="{DynamicResource PanelBorder}" Width="1" Height="12" Margin="12,0" />
-                <TextBlock x:Name="DurationLabelText" Text="时长" Foreground="{DynamicResource SecondaryText}" FontSize="12" />
-                <TextBlock x:Name="DurationText" Text="0 ms" FontFamily="Cascadia Mono, Consolas"
-                           FontSize="12" FontWeight="SemiBold" Margin="6,0,0,0" />
-            </StackPanel>
-            <Border x:Name="EditorTabs" Margin="0,9,0,0" BorderThickness="0,0,0,1"
+            <Border x:Name="EditorTabs" Margin="0,5,0,0" BorderThickness="0,0,0,1"
                     BorderBrush="{DynamicResource PanelBorder}">
-                <StackPanel Orientation="Horizontal">
-                    <ToggleButton x:Name="MainSequenceTab" MinWidth="94" Margin="0,0,4,3"
-                                  Content="主序列" IsChecked="True" Style="{StaticResource RightToolTabStyle}"
-                                  AutomationProperties.AutomationId="MainSequenceTab" Click="EditorTab_Click" />
-                    <ToggleButton x:Name="ConditionsTab" MinWidth="94" Margin="0,0,0,3"
-                                  Content="条件" Style="{StaticResource RightToolTabStyle}"
-                                  AutomationProperties.AutomationId="ConditionsTab" Click="EditorTab_Click" />
-                </StackPanel>
+                <DockPanel>
+                    <StackPanel DockPanel.Dock="Left" Orientation="Horizontal">
+                        <ToggleButton x:Name="MainSequenceTab" MinWidth="78" Margin="0,0,4,4"
+                                      Content="主序列" IsChecked="True" Style="{StaticResource RightToolTabStyle}"
+                                      AutomationProperties.AutomationId="MainSequenceTab" Click="EditorTab_Click" />
+                        <ToggleButton x:Name="ConditionsTab" MinWidth="78" Margin="0,0,0,4"
+                                      Content="条件" Style="{StaticResource RightToolTabStyle}"
+                                      AutomationProperties.AutomationId="ConditionsTab" Click="EditorTab_Click" />
+                    </StackPanel>
+                    <WrapPanel x:Name="SequenceStats" HorizontalAlignment="Right" VerticalAlignment="Center" Margin="6,0,1,4">
+                        <StackPanel Orientation="Horizontal" Margin="0,0,12,0">
+                            <TextBlock x:Name="StepCountText" Text="0" FontWeight="SemiBold" FontSize="12" />
+                            <TextBlock x:Name="ScheduledStepsLabelText" Foreground="{DynamicResource SecondaryText}"
+                                       FontSize="12" Margin="4,0,0,0" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal">
+                            <TextBlock x:Name="DurationLabelText" Text="时长" Foreground="{DynamicResource SecondaryText}" FontSize="12" />
+                            <TextBlock x:Name="DurationText" Text="0 ms" FontFamily="Cascadia Mono, Consolas"
+                                       FontSize="12" FontWeight="SemiBold" Margin="6,0,0,0" />
+                        </StackPanel>
+                    </WrapPanel>
+                </DockPanel>
             </Border>
-            <WrapPanel x:Name="SequenceHeaderCommands" Margin="0,12,0,0">
+            <WrapPanel x:Name="SequenceHeaderCommands" Margin="0,9,0,0">
                 <Button x:Name="RunNowHeaderButton"
                         Style="{StaticResource PrimaryButton}"
                         MinWidth="84"
                         Content="立即运行"
-                        Margin="0,0,6,6"
-                        Click="RunNow_Click" />
+                        Margin="0,0,6,6" Padding="9,0"
+                        Click="RunNow_Click">
+                    <Button.ContentTemplate>
+                        <DataTemplate>
+                            <StackPanel Orientation="Horizontal">
+                                <Path Data="M0,0 L9,5.5 0,11 Z" Margin="0,0,7,0" VerticalAlignment="Center"
+                                      Fill="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" />
+                                <TextBlock Text="{Binding}" VerticalAlignment="Center" FontWeight="SemiBold"
+                                           Foreground="{Binding Foreground,RelativeSource={RelativeSource AncestorType=Button}}" />
+                            </StackPanel>
+                        </DataTemplate>
+                    </Button.ContentTemplate>
+                </Button>
                 <Button x:Name="StartupGateButton" MaxWidth="244" Padding="8,0" Margin="0,0,6,6"
                         Style="{StaticResource CommandBarButton}" Foreground="{DynamicResource StudioSignal}"
                         Background="{DynamicResource Selection}" BorderBrush="{DynamicResource PanelBorder}" BorderThickness="1"
@@ -75,18 +118,6 @@
                         ToolTip="记录键盘、鼠标和真实延迟；Ctrl+Shift+F12 停止"
                         Margin="0,0,6,6"
                         Click="RecordInputButton_Click" />
-                <Button x:Name="SaveLibraryButton"
-                        MinWidth="78"
-                        Content="保存到库"
-                        Margin="0,0,6,6"
-                        Click="SaveLibrary_Click" />
-                <ToggleButton x:Name="MacroLockButton"
-                              Style="{StaticResource ToolToggleButton}"
-                              MinWidth="78"
-                              Content="锁定编辑"
-                              ToolTip="锁定后仍可运行和导出，但不能修改宏"
-                              Margin="0,0,0,6"
-                              Click="MacroLockButton_Click" />
             </WrapPanel>
             <TextBlock x:Name="RecordingStatusText"
                        Margin="0,0,0,6"

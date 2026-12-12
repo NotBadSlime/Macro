@@ -403,7 +403,7 @@
   <data name="FolderPasted" xml:space="preserve"><value>已粘贴文件夹：{0}</value></data>
   <data name="MacroRenamed" xml:space="preserve"><value>已重命名宏：{0}</value></data>
   <data name="FolderRenamed" xml:space="preserve"><value>已重命名文件夹：{0}</value></data>
-  <data name="DropActionsHint" xml:space="preserve"><value>把动作拖到这里，或直接点击右侧添加项。</value></data>
+  <data name="DropActionsHint" xml:space="preserve"><value>点击加号添加动作，或把动作拖到这里。</value></data>
   <data name="LibrarySaved" xml:space="preserve"><value>宏数据库已保存</value></data>
   <data name="DeleteMacroConfirm" xml:space="preserve"><value>从本地数据库删除宏“{0}”？</value></data>
   <data name="DeleteDatabaseConfirm" xml:space="preserve"><value>删除宏数据库“{0}”？其中的宏将移回“全局”数据库。</value></data>
@@ -520,7 +520,7 @@
   <data name="ThenActionsTitle" xml:space="preserve"><value>触发后执行</value></data>
   <data name="ThenActionsHint" xml:space="preserve"><value>条件成立后要跑的动作写在这里。点「添加动作」或从右侧拖入。</value></data>
   <data name="AddThenAction" xml:space="preserve"><value>添加动作</value></data>
-  <data name="ThenActionEmptyHint" xml:space="preserve"><value>还没有动作。点上方「添加动作」开始。</value></data>
+  <data name="ThenActionEmptyHint" xml:space="preserve"><value>点击加号，添加条件满足后要执行的动作。</value></data>
   <data name="ConditionTriggeredActionSequenceTitle" xml:space="preserve"><value>触发动作</value></data>
   <data name="ConditionSettingsEmptyHint" xml:space="preserve"><value>选择一条条件以编辑设置。</value></data>
   <data name="SelectConditionBeforeThenAction" xml:space="preserve"><value>请先选中一条条件，再添加动作。</value></data>
@@ -806,4 +806,14 @@
   <data name="StudioStartupGateCount" xml:space="preserve"><value>开局条件 · {0} +{1}</value></data>
   <data name="StudioWaitingForGate" xml:space="preserve"><value>等待条件 · {0}</value></data>
   <data name="StudioStartupGatesHelp" xml:space="preserve"><value>以下条件满足后才会开始播放。点击查看条件设置。</value></data>
+  <data name="StudioSequenceRows" xml:space="preserve"><value>步</value></data>
+  <data name="StudioSequenceSummaryHelp" xml:space="preserve"><value>列表含延迟与嵌套步骤。展开循环并排除延迟后，共有 {0} 个计划步骤。</value></data>
+  <data name="LibraryPaused" xml:space="preserve"><value>已暂停</value></data>
+  <data name="LibraryConflict" xml:space="preserve"><value>键冲突</value></data>
+  <data name="LibraryFilterListening" xml:space="preserve"><value>监听中</value></data>
+  <data name="LibraryFilterListeningHint" xml:space="preserve"><value>只看当前库或文件夹中正在监听的宏，可搜索宏名或触发键。</value></data>
+  <data name="LibraryNoListeners" xml:space="preserve"><value>当前范围内没有正在监听的宏。</value></data>
+  <data name="LibraryListeningPaused" xml:space="preserve"><value>已暂停监听。点击顶栏的「恢复监听」即可继续。</value></data>
+  <data name="MouseTrajectorySummary" xml:space="preserve"><value>{0} 次位移 · {1} ms</value></data>
+  <data name="LibraryConditionsShort" xml:space="preserve"><value>条件宏</value></data>
 </root>

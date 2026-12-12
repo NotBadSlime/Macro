@@ -96,7 +96,7 @@
                     MouseLeftButtonUp="StepRow_MouseLeftButtonUp">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="0.72*" MaxWidth="58" />
+                        <ColumnDefinition Width="0.72*" MinWidth="36" MaxWidth="58" />
                         <ColumnDefinition Width="1.35*" MaxWidth="116" />
                         <ColumnDefinition Width="2.25*" MaxWidth="184" />
                         <ColumnDefinition Width="3.4*" />
@@ -333,7 +333,7 @@
                     Padding="8,6">
                 <Grid>
                     <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="0.72*" MaxWidth="58" />
+                        <ColumnDefinition Width="0.72*" MinWidth="36" MaxWidth="58" />
                         <ColumnDefinition Width="1.35*" MaxWidth="116" />
                         <ColumnDefinition Width="2.25*" MaxWidth="184" />
                         <ColumnDefinition Width="3.4*" />
@@ -377,24 +377,20 @@
                 <StackPanel x:Name="EmptySequenceOverlay"
                             HorizontalAlignment="Center"
                             VerticalAlignment="Center"
-                            IsHitTestVisible="False"
+                            AllowDrop="{Binding AllowDrop,ElementName=StepList}"
+                            DragOver="StepList_DragOver" DragLeave="StepList_DragLeave" Drop="StepList_Drop"
                             MaxWidth="290"
-                            Margin="12">
-                    <Border Width="48" Height="48"
-                            Background="{DynamicResource Selection}"
-                            BorderBrush="{DynamicResource PanelBorder}"
-                            BorderThickness="1"
-                            CornerRadius="14"
-                            HorizontalAlignment="Center">
-                        <TextBlock Text="&#xE710;"
-                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets"
-                                   Foreground="{DynamicResource Accent}"
-                                   FontSize="19"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                    </Border>
+                            Margin="6">
+                    <Button x:Name="EmptyAddActionButton" Width="44" Height="42" MinWidth="0" Padding="0" Margin="0"
+                            Click="EmptyAddAction_Click" HorizontalAlignment="Center"
+                            AutomationProperties.AutomationId="EmptyAddAction"
+                            AutomationProperties.Name="{Binding ToolTip, RelativeSource={RelativeSource Self}}"
+                            Foreground="{DynamicResource Accent}" Background="{DynamicResource Selection}">
+                        <Path Data="M0,7 H14 M7,0 V14" StrokeThickness="1.6" StrokeStartLineCap="Round"
+                              StrokeEndLineCap="Round" Stroke="{DynamicResource Accent}" />
+                    </Button>
                     <TextBlock x:Name="EmptySequenceOverlayText"
-                               Margin="0,10,0,0"
+                               Margin="0,7,0,0" IsHitTestVisible="False"
                                TextAlignment="Center"
                                Foreground="{DynamicResource SecondaryText}"
                                FontSize="13"

@@ -396,7 +396,7 @@
   <data name="FolderPasted" xml:space="preserve"><value>已貼上資料夾：{0}</value></data>
   <data name="MacroRenamed" xml:space="preserve"><value>已重新命名巨集：{0}</value></data>
   <data name="FolderRenamed" xml:space="preserve"><value>已重新命名資料夾：{0}</value></data>
-  <data name="DropActionsHint" xml:space="preserve"><value>把動作拖到這裡，或直接點擊右側新增項。</value></data>
+  <data name="DropActionsHint" xml:space="preserve"><value>按一下加號新增動作，或把動作拖到這裡。</value></data>
   <data name="LibrarySaved" xml:space="preserve"><value>巨集資料庫已儲存</value></data>
   <data name="DeleteMacroConfirm" xml:space="preserve"><value>從本地資料庫刪除巨集「{0}」？</value></data>
   <data name="DeleteDatabaseConfirm" xml:space="preserve"><value>刪除巨集資料庫「{0}」？其中的巨集將移回「全域」資料庫。</value></data>
@@ -513,7 +513,7 @@
   <data name="ThenActionsTitle" xml:space="preserve"><value>觸發後執行</value></data>
   <data name="ThenActionsHint" xml:space="preserve"><value>條件成立後要跑的動作寫在這裡。點「新增動作」或從右側拖入。</value></data>
   <data name="AddThenAction" xml:space="preserve"><value>新增動作</value></data>
-  <data name="ThenActionEmptyHint" xml:space="preserve"><value>還沒有動作。點上方「新增動作」開始。</value></data>
+  <data name="ThenActionEmptyHint" xml:space="preserve"><value>按一下加號，新增條件符合後要執行的動作。</value></data>
   <data name="ConditionTriggeredActionSequenceTitle" xml:space="preserve"><value>觸發動作</value></data>
   <data name="ConditionSettingsEmptyHint" xml:space="preserve"><value>選取一條條件以編輯設定。</value></data>
   <data name="SelectConditionBeforeThenAction" xml:space="preserve"><value>請先選取一條條件，再新增動作。</value></data>
@@ -806,4 +806,14 @@
   <data name="StudioStartupGateCount" xml:space="preserve"><value>開局條件 · {0} +{1}</value></data>
   <data name="StudioWaitingForGate" xml:space="preserve"><value>等待條件 · {0}</value></data>
   <data name="StudioStartupGatesHelp" xml:space="preserve"><value>以下條件滿足後才會開始播放。點選即可查看條件設定。</value></data>
+  <data name="StudioSequenceRows" xml:space="preserve"><value>步</value></data>
+  <data name="StudioSequenceSummaryHelp" xml:space="preserve"><value>清單含延遲與巢狀步驟。展開迴圈並排除延遲後，共有 {0} 個排程步驟。</value></data>
+  <data name="LibraryPaused" xml:space="preserve"><value>已暫停</value></data>
+  <data name="LibraryConflict" xml:space="preserve"><value>按鍵衝突</value></data>
+  <data name="LibraryFilterListening" xml:space="preserve"><value>監聽中</value></data>
+  <data name="LibraryFilterListeningHint" xml:space="preserve"><value>只顯示目前資料庫或資料夾中正在監聽的巨集，可搜尋名稱或觸發鍵。</value></data>
+  <data name="LibraryNoListeners" xml:space="preserve"><value>沒有符合條件的監聽中巨集。</value></data>
+  <data name="LibraryListeningPaused" xml:space="preserve"><value>已暫停監聽。點擊頂欄的「恢復監聽」即可繼續。</value></data>
+  <data name="MouseTrajectorySummary" xml:space="preserve"><value>{0} 次位移 · {1} ms</value></data>
+  <data name="LibraryConditionsShort" xml:space="preserve"><value>條件宏</value></data>
 </root>

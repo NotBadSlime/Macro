@@ -30,6 +30,7 @@ internal static class UiSnapshot
             try
             {
                 var studioLibrary = CreateStudioLibrary(directory);
+                var listenerLibrary = CreateListenerLibrary(directory);
                 // Real data for the latency chart (no system change; quiet-core avoidance is not applied here).
                 MacroHid.Runtime.SystemLatencyCheck.Run(60, applyQuietCores: false);
                 foreach (var theme in new[] { AppTheme.Light, AppTheme.Dark })
@@ -38,6 +39,8 @@ internal static class UiSnapshot
                     var suffix = theme == AppTheme.Dark ? "dark" : "light";
                     Render(new MainWindow(studioLibrary, isWorkspacePreview: true) { Width = 1380, Height = 846 },
                         Path.Combine(directory, $"workspace-{suffix}.png"), CheckWideWorkspace);
+                    Render(new MainWindow(listenerLibrary, isWorkspacePreview: true) { Width = 1150, Height = 795 },
+                        Path.Combine(directory, $"listeners-{suffix}.png"), w => CheckListeners((MainWindow)w, listenerLibrary, theme));
                     if (theme == AppTheme.Dark)
                     {
                         Render(new MainWindow(studioLibrary, isWorkspacePreview: true) { Width = 1040, Height = 660 },
@@ -119,6 +122,62 @@ internal static class UiSnapshot
         store.CreateMacro(simplified ? "素材归档" : traditional ? "素材封存" : "Archive assets");
         store.SetSelected(first.Id);
         return store;
+    }
+
+    private static MacroLibraryStore CreateListenerLibrary(string directory)
+    {
+        var store = new MacroLibraryStore(Path.Combine(directory, ".listener-example"));
+        if (store.Load().Items.Count != 0) return store;
+        var cn = LocalizationService.CurrentCulture.Name == "zh-CN";
+        var tw = LocalizationService.CurrentCulture.Name == "zh-TW";
+        MacroLibraryItem Add(string name, string trigger, string? folder = null) =>
+            store.CreateMacro(new MacroDocument(1, name, PlaybackSettings.Default with
+                { Trigger = McrxParser.ParseHotkeyGesture(trigger) },
+                [new MouseMoveStep(MouseMoveMode.Relative, 540, -160, TimeSpan.FromMilliseconds(224)) { CurveOffset = 85 },
+                 new WaitStep(TimeSpan.FromMilliseconds(205)),
+                 new MouseMoveStep(MouseMoveMode.Relative, -540, 160, TimeSpan.FromMilliseconds(180)) { CurveOffset = -65 }]), folder);
+        var first = Add(cn ? "指针移动" : tw ? "指標移動" : "Pointer move", "X1");
+        Add(cn ? "切换页面" : tw ? "切換頁面" : "Switch page", "F7");
+        Add(cn ? "整理窗口" : tw ? "整理視窗" : "Arrange windows", "X2", cn ? "常用" : tw ? "常用" : "Favorites");
+        Add(cn ? "保存副本" : tw ? "儲存副本" : "Save copy", "F8");
+        store.SetSelected(first.Id);
+        return store;
+    }
+
+    private static void CheckListeners(MainWindow main, MacroLibraryStore store, AppTheme theme)
+    {
+        var panel = main.LibraryPanel;
+        var states = store.Load().Items.ToDictionary(item => item.Id, item =>
+        {
+            var trigger = store.ReadMacro(item.Id).Playback.Trigger!.ToString();
+            return new MacroLibraryListenState(trigger is "X1" or "X2", trigger == "F8", trigger, "", "");
+        });
+        MacroLibraryTreeNode[] Rows() => panel.ExplorerListView.Items.Cast<MacroLibraryTreeNode>().ToArray();
+        panel.SetListeningStates(states);
+        if (!Rows().Any(n => n.IsFolder && n.ListenState?.ListeningCount == 1)
+            || !Rows().Any(n => n.ExplorerTriggerText == "F7" && n.ListeningBadgeVisibility == Visibility.Collapsed))
+            throw new InvalidOperationException("Folder counts or idle shortcuts are incorrect.");
+        panel.ListeningFilterButton.IsChecked = true;
+        if (Rows().Length != 2 || Rows().Any(n => n.Item is null || n.ListenState?.IsListening != true))
+            throw new InvalidOperationException("The live filter must include nested listeners only.");
+        panel.MacroSearchBox.Text = "X2";
+        if (Rows().Single().ExplorerTriggerText != "X2") throw new InvalidOperationException("Listener search failed.");
+        panel.MacroSearchBox.Clear();
+        panel.SetListeningStates(states.ToDictionary(pair => pair.Key, pair => pair.Value with
+            { IsPaused = pair.Value.IsListening, IsListening = false }));
+        if (Rows().Length != 0 || panel.ConditionFilterEmptyText.Visibility != Visibility.Visible)
+            throw new InvalidOperationException("Paused listeners still appear as live.");
+        panel.AllMacrosFilterButton.IsChecked = true;
+        if (!Rows().Any(n => n.ListenState?.IsPaused == true && n.Item is not null && n.ListeningBadgeVisibility == Visibility.Visible))
+            throw new InvalidOperationException("Paused status was lost.");
+        panel.SetListeningStates(states);
+        if (theme == AppTheme.Dark) panel.ListeningFilterButton.IsChecked = true;
+        main.SequencePanelControl.SelectedStepIndex = 0;
+        main.Dispatcher.Invoke(() => { }, DispatcherPriority.Render);
+        main.UpdateLayout();
+        if (main.WorkspaceStepInspector.Editor.TrajectoryPreview.Visibility != Visibility.Visible
+            || main.SequencePanelControl.StepCountText.Text != "3")
+            throw new InvalidOperationException("Expected a path preview and three displayed rows.");
     }
 
     private static void CheckCompactWorkspace(Window window)
@@ -211,6 +270,8 @@ internal static class UiSnapshot
         if (inspector.ApplyButton.IsEnabled || inspector.RemoveButton.IsEnabled)
             throw new InvalidOperationException("The step inspector allowed edits while locked.");
         sequence.SetReadOnly(false);
+        if (!sequence.StepSequenceControl.StepRedoButton.IsEnabled)
+            throw new InvalidOperationException("Unlocking lost the redo history.");
     }
 
     private static void Click(System.Windows.Controls.Primitives.ButtonBase button) =>

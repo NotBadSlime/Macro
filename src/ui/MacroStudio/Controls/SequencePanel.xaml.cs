@@ -18,7 +18,8 @@ public partial class SequencePanel : UserControl
     private bool updatingMacroName;
     private bool isReadOnly;
     private bool isRecording;
-    private bool compactHeader;
+    private bool? compactHeader;
+    private long scheduledCount;
     private IReadOnlyList<ConditionalDirective> startupGates = [];
     private int conditionCount;
     private string? waitingGateName;
@@ -59,6 +60,7 @@ public partial class SequencePanel : UserControl
     {
         InitializeComponent();
         SizeChanged += (_, e) => ApplyHeaderDensity(e.NewSize);
+        StepSequenceControl.AddActionRequested += () => ShowActionsRequested?.Invoke();
     }
 
     public string EditorText
@@ -125,7 +127,7 @@ public partial class SequencePanel : UserControl
 
     public void ApplyLocalization()
     {
-        SaveLibraryButton.Content = L("SaveLibrary");
+        SaveLabel.Text = L("SaveLibrary");
         UpdateEditorTabLabels();
         RefreshStartupGateButton();
         RunNowHeaderButton.Content = L("RunNow");
@@ -139,7 +141,8 @@ public partial class SequencePanel : UserControl
         NameLabelText.Text = L("Name");
         LibraryPathLabelText.Text = L("LibraryPath");
         LibraryPathBox.ToolTip = L("LibraryPathHelp");
-        ScheduledStepsLabelText.Text = L("ScheduledSteps");
+        ScheduledStepsLabelText.Text = L("StudioSequenceRows");
+        RefreshStepCount();
         DurationLabelText.Text = L("Duration");
         DelayAdjustSection.Header = L("SequenceDelayTools");
         DelayAdjustLabel.Text = L("DelayAdjustLabel");
@@ -148,8 +151,7 @@ public partial class SequencePanel : UserControl
         DelayFloorBox.ToolTip = L("DelayFloorHelp");
         DelayAdjustButton.Content = L("DelayAdjustButton");
         DelayAdjustButton.ToolTip = L("DelayAdjustButtonHelp");
-        MacroLockButton.Content = isReadOnly ? L("UnlockMacro") : L("LockMacro");
-        MacroLockButton.ToolTip = isReadOnly ? L("UnlockMacroHelp") : L("LockMacroHelp");
+        RefreshLockButton();
         StepSequenceControl.ApplyLocalization();
     }
 
@@ -222,14 +224,23 @@ public partial class SequencePanel : UserControl
         if (conditionId is not null) StartupGateRequested?.Invoke(conditionId);
     }
 
+    private void RefreshLockButton()
+    {
+        LockLabel.Text = L(isReadOnly ? "UnlockMacro" : "LockMacro");
+        MacroLockButton.ToolTip = LockLabel.Text + "\n" + L(isReadOnly ? "UnlockMacroHelp" : "LockMacroHelp");
+        LockGlyph.Data = Geometry.Parse(isReadOnly
+            ? "M2,7 H14 V15 H2 Z M5,7 V4 A3,3 0 0 1 11,4 V7 M8,10 V12"
+            : "M2,7 H14 V15 H2 Z M5,7 V4 A3,3 0 0 1 11,4 M8,10 V12");
+    }
+
     public void SetReadOnly(bool value)
     {
         isReadOnly = value;
         MacroLockButton.IsChecked = value;
-        MacroLockButton.Content = value ? L("UnlockMacro") : L("LockMacro");
-        MacroLockButton.ToolTip = value ? L("UnlockMacroHelp") : L("LockMacroHelp");
+        RefreshLockButton();
         MacroNameBox.IsReadOnly = value;
         SaveLibraryButton.IsEnabled = !value;
+        AddStepActionButton.IsEnabled = !value;
         RecordInputButton.IsEnabled = isRecording || !value;
         DelayAdjustBox.IsEnabled = !value;
         DelayFloorBox.IsEnabled = !value;
@@ -386,12 +397,11 @@ public partial class SequencePanel : UserControl
             var document = GetCurrentDocument();
             estimateCache.Clear();
             estimateLibrary = state?.LibrarySnapshot;
-            var scheduledCount = MacroScheduler.CountScheduledSteps(document.Steps);
+            scheduledCount = MacroScheduler.CountScheduledSteps(document.Steps);
 
             updatingMacroName = true;
             MacroNameBox.Text = document.Name;
             updatingMacroName = false;
-            StepCountText.Text = scheduledCount.ToString();
             conditionCount = document.EffectiveConditions.Count;
             startupGates = document.EffectiveConditions.Where(condition =>
                 condition.ExecutionMode == ConditionExecutionMode.GateMainSequence).ToArray();
@@ -399,6 +409,7 @@ public partial class SequencePanel : UserControl
             RefreshStartupGateButton();
             DurationText.Text = FormatDurationRange(MacroDurationEstimator.EstimateSteps(document.Steps, ResolveMacroForEstimate));
             StepSequenceControl.SetSteps(document.Steps);
+            RefreshStepCount();
         }
         catch (Exception ex)
         {
@@ -406,6 +417,7 @@ public partial class SequencePanel : UserControl
             MacroNameBox.Text = string.Empty;
             updatingMacroName = false;
             StepCountText.Text = "0";
+            SequenceStats.ToolTip = null;
             DurationText.Text = "0 ms";
             // Preserve the last valid sequence during incomplete edits.
             // Keep the JSON text as the source of truth and surface parse errors in the status row.
@@ -415,23 +427,31 @@ public partial class SequencePanel : UserControl
 
     public MacroDocument GetCurrentDocument() => parsedDocument ??= McrxParser.Parse(EditorText);
 
+    private void RefreshStepCount()
+    {
+        // Rows include waits and nested edits. Scheduling expands repeats and excludes waits.
+        StepCountText.Text = StepSequenceControl.RowCount.ToString(CultureInfo.CurrentCulture);
+        SequenceStats.ToolTip = LocalizationService.Format("StudioSequenceSummaryHelp", scheduledCount);
+    }
+
     private void ApplyHeaderDensity(Size space)
     {
-        var compact = space.Width < 475 || space.Height < 525;
+        var compact = space.Width < 540 || space.Height < 650;
+        var usable = space.Width - (compact ? 34 : 48);
+        StartupGateButton.MaxWidth = Math.Clamp(usable - 355, 112, 244);
+        SaveLabel.Visibility = LockLabel.Visibility = usable < 520 ? Visibility.Collapsed : Visibility.Visible;
         if (compactHeader == compact) return;
         compactHeader = compact;
         SequenceRoot.Margin = compact ? new Thickness(17, 8, 17, 8) : new Thickness(24, 12, 24, 10);
-        MacroNameBox.Height = compact ? 39 : 51;
-        MacroNameBox.FontSize = compact ? 26 : 34;
-        RunNowHeaderButton.MinWidth = compact ? 70 : 84;
+        MacroNameBox.Height = compact ? 38 : 48;
+        MacroNameBox.FontSize = compact ? 24 : 30;
+        RunNowHeaderButton.MinWidth = compact ? 76 : 88;
         AddStepActionButton.MinWidth = compact ? 71 : 82;
         StopHeaderButton.MinWidth = compact ? 45 : 56;
         RecordInputButton.MinWidth = compact ? 76 : 92;
-        SaveLibraryButton.MinWidth = compact ? 64 : 78;
-        MacroLockButton.MinWidth = compact ? 64 : 78;
         foreach (Control command in SequenceHeaderCommands.Children)
         {
-            command.Height = compact ? 31 : command == RunNowHeaderButton ? 36 : 34;
+            command.Height = compact ? 31 : 34;
         }
     }
 
@@ -659,8 +679,10 @@ public partial class SequencePanel : UserControl
 
     public void FocusMacroNameEditor()
     {
+        var requestedDocument = parsedDocument;
         Dispatcher.BeginInvoke(() =>
         {
+            if (isReadOnly || !ReferenceEquals(requestedDocument, parsedDocument)) return;
             MacroNameBox.Focus();
             MacroNameBox.SelectAll();
         }, DispatcherPriority.Input);
@@ -670,6 +692,13 @@ public partial class SequencePanel : UserControl
 
     private void MacroNameBox_KeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && parsedDocument is { } document)
+        {
+            MacroNameBox.Text = document.Name;
+            Keyboard.ClearFocus();
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Enter) return;
         if (Keyboard.Modifiers == ModifierKeys.Alt)
         {
@@ -686,8 +715,13 @@ public partial class SequencePanel : UserControl
     {
         if (updatingMacroName) return;
         var name = MacroNameBox.Text.Trim();
-        if (string.IsNullOrWhiteSpace(name)) return;
-        try { ApplyMacroName(name); } catch { }
+        if (string.IsNullOrWhiteSpace(name))
+        {
+            if (parsedDocument is { } current) MacroNameBox.Text = current.Name;
+            return;
+        }
+        try { ApplyMacroName(name); }
+        catch (Exception ex) { StepSequenceControl.SetTitle(ex.Message); }
     }
 
     private static string FormatDuration(TimeSpan duration)

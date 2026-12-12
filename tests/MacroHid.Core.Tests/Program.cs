@@ -16,6 +16,12 @@ if (Environment.GetEnvironmentVariable("MACROHID_GIMACROS_FIXTURE") is { Length:
     return 0;
 }
 
+if (Environment.GetEnvironmentVariable("MACROHID_LISTENING_UI_AUDIT") == "1")
+{
+    ListeningUiAudit.Run();
+    return 0;
+}
+
 if (Environment.GetEnvironmentVariable("MACROHID_PALETTE_LAYOUT_AUDIT") == "1")
 {
     ActionPaletteLayoutTests.Run();
@@ -53,6 +59,8 @@ if (File.Exists(nativeSource)) File.Copy(nativeSource, Path.Combine(AppContext.B
 
 var tests = new (string Name, Action Body)[]
 {
+    ("Mouse pixels round-trip at negative origins and common desktop sizes", MousePrecisionTests.AbsolutePixels),
+    ("Short curves sample their actual midpoint and finish on time", MousePrecisionTests.CurvedMoves),
     ("Unlocker config formatting, conflicts, leases, crash recovery and KY3 patch", UnlockerConfigTests.Run),
     ("Playback listening follows the editor when library selection is cleared or changed", PlaybackListeningSelectionTests.Run),
     ("Condition-only playback runs fixed and continuous modes", ConditionOnlyPlaybackTests.Run),

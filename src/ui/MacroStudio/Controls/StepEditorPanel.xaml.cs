@@ -40,6 +40,8 @@ public partial class StepEditorPanel : UserControl
         MoveModeBox.AddHandler(TextBox.TextChangedEvent, new TextChangedEventHandler((_, _) => UpdateMousePathEditor()));
         SmoothMousePathBox.Checked += (_, _) => UpdateMousePathEditor();
         SmoothMousePathBox.Unchecked += (_, _) => UpdateMousePathEditor();
+        foreach (var field in new[] { MoveXBox, MoveYBox, TimingMsBox, MouseCurveOffsetBox })
+            field.TextChanged += (_, _) => QueueTrajectoryPreview();
         SmoothMousePathBox.Click += (_, _) =>
         {
             if (SmoothMousePathBox.IsChecked == true && ReadDouble(TimingMsBox.Text, 0) <= 0)
@@ -124,6 +126,7 @@ public partial class StepEditorPanel : UserControl
         SmoothMousePathBox.Content = L("MouseMoveSmoothPath");
         MouseCurveOffsetLabelText.Text = L("MouseMoveCurveOffset");
         SmoothMousePathHintText.Text = L("MouseMoveSmoothPathHint");
+        QueueTrajectoryPreview();
         DelayModeLabelText.Text = L("DelayMode");
         DelayFixedLabelText.Text = L("TimingMs");
         DelayMinLabelText.Text = L("DelayMinMs");
@@ -591,6 +594,58 @@ public partial class StepEditorPanel : UserControl
         SmoothMousePathBox.Visibility = relative ? Visibility.Visible : Visibility.Collapsed;
         SmoothMousePathPanel.Visibility = smooth ? Visibility.Visible : Visibility.Collapsed;
         MouseMoveDurationHintText.Visibility = smooth ? Visibility.Collapsed : Visibility.Visible;
+        QueueTrajectoryPreview();
+    }
+
+    private bool previewPending;
+
+    private void QueueTrajectoryPreview()
+    {
+        if (previewPending) return;
+        previewPending = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.DataBind, new Action(() =>
+        {
+            previewPending = false;
+            TrajectoryPreview.Visibility = Visibility.Collapsed;
+            if (MouseMoveEditPanel.Visibility != Visibility.Visible || SmoothMousePathPanel.Visibility != Visibility.Visible
+                || !int.TryParse(MoveXBox.Text, out var x) || !int.TryParse(MoveYBox.Text, out var y) || (x == 0 && y == 0)
+                || !int.TryParse(MouseCurveOffsetBox.Text, out var offset) || Math.Abs((long)offset) > MouseMoveSmoothing.MaxCurveOffset)
+                return;
+            var ms = ReadDouble(TimingMsBox.Text, 0);
+            if (!double.IsFinite(ms) || ms < 0.0001 || ms >= TimeSpan.MaxValue.TotalMilliseconds) return;
+            var step = new MouseMoveStep(MouseMoveMode.Relative, x, y, TimeSpan.FromMilliseconds(ms)) { CurveOffset = offset };
+            var samples = MouseMoveSmoothing.Split(step);
+            if (samples.Count == 0) return;
+            var points = new List<Point> { new(0, 0) };
+            var current = new Point();
+            var stride = Math.Max(1, samples.Count / 180);
+            for (var i = 0; i < samples.Count; ++i)
+            {
+                current.Offset(samples[i].X, samples[i].Y);
+                if (i % stride == 0 || i == samples.Count - 1) points.Add(current);
+            }
+            var bounds = new Rect(points[0], points[^1]);
+            foreach (var p in points) bounds.Union(p);
+            var scale = Math.Min(170 / Math.Max(1, bounds.Width), 54 / Math.Max(1, bounds.Height));
+            var path = new PointCollection(points.Select(p => new Point(
+                99 + (p.X - bounds.Left - bounds.Width / 2) * scale,
+                38 + (p.Y - bounds.Top - bounds.Height / 2) * scale)));
+            TrajectoryLine.Points = path;
+            Canvas.SetLeft(TrajectoryStart, path[0].X - 3.5);
+            Canvas.SetTop(TrajectoryStart, path[0].Y - 3.5);
+            TrajectoryGuide.X1 = path[0].X;
+            TrajectoryGuide.Y1 = path[0].Y;
+            var end = path[^1];
+            TrajectoryGuide.X2 = end.X;
+            TrajectoryGuide.Y2 = end.Y;
+            var direction = end - path[^2];
+            if (direction.LengthSquared == 0) direction = end - path[0];
+            direction.Normalize();
+            var normal = new Vector(-direction.Y, direction.X);
+            TrajectoryEnd.Points = new PointCollection { end + 3 * direction, end - 6 * direction + 4 * normal, end - 6 * direction - 4 * normal };
+            TrajectorySummary.Text = LocalizationService.Format("MouseTrajectorySummary", samples.Count, FormatNumber(ms));
+            TrajectoryPreview.Visibility = Visibility.Visible;
+        }));
     }
 
     private MouseMoveStep BuildEditedMouseMoveStep(MouseMoveStep move)

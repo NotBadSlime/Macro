@@ -45,6 +45,7 @@ public partial class StepInspectorPanel : UserControl
         if (!ReferenceEquals(current, step))
         {
             current = step;
+            FieldsScroll.ScrollToTop();
             if (step is MacroCallStep call) Editor.RefreshMacroTargetBox(call.Macro);
             Editor.ShowStep(step);
             ShowStatus(string.Empty);

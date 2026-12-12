@@ -100,17 +100,18 @@ public sealed record MacroLibraryListenState(
     string GroupProcessFilter,
     int ListeningCount = 0,
     int CandidateCount = 0,
-    bool IsGroupSummary = false)
+    bool IsGroupSummary = false,
+    bool IsPaused = false)
 {
     public string BadgeText
     {
         get
         {
-            if (IsConflict) return "冲突";
-            if (IsGroupSummary && CandidateCount > 0 && ListeningCount > 0 && ListeningCount < CandidateCount)
-                return $"部分监听 {ListeningCount}/{CandidateCount}";
-            if (IsGroupSummary && ListeningCount > 0) return $"监听中 {ListeningCount}";
-            if (IsListening) return "监听中";
+            if (IsGroupSummary && ListeningCount > 0)
+                return $"{LocalizationService.Get("Listening")} {ListeningCount}/{CandidateCount}";
+            if (IsListening) return LocalizationService.Get("Listening");
+            if (IsPaused) return LocalizationService.Get("LibraryPaused");
+            if (IsConflict) return LocalizationService.Get("LibraryConflict");
             return string.Empty;
         }
     }
@@ -119,9 +120,10 @@ public sealed record MacroLibraryListenState(
     {
         get
         {
-            if (IsConflict) return AccentPalette.Red;
             if (IsGroupSummary && ListeningCount > 0) return AccentPalette.Blue;
             if (IsListening) return AccentPalette.Green;
+            if (IsPaused) return AccentPalette.Gray;
+            if (IsConflict) return AccentPalette.Red;
             return Brushes.Transparent;
         }
     }
@@ -182,6 +184,10 @@ public sealed class MacroLibraryTreeNode : INotifyPropertyChanged
     public bool IsManagerSelected { get; }
     public Visibility GroupSelectionVisibility => IsGroup ? Visibility.Visible : Visibility.Collapsed;
     public string ListeningBadgeText => ListenState?.BadgeText ?? string.Empty;
+    public string ListeningDetail => string.Join("  ·  ", new[] { ListeningBadgeText, ExplorerTriggerText }
+        .Where(text => text.Length > 0));
+    public string ExplorerToolTip => string.Join("\n", new[] { Title, FolderName, Subtitle }
+        .Where(text => !string.IsNullOrWhiteSpace(text)).Distinct());
     public Brush ListeningBadgeBrush => ListenState?.BadgeBrush ?? Brushes.Transparent;
     public Visibility ListeningBadgeVisibility => string.IsNullOrWhiteSpace(ListeningBadgeText)
         ? Visibility.Collapsed
@@ -204,11 +210,7 @@ public sealed class MacroLibraryTreeNode : INotifyPropertyChanged
         ? Visibility.Visible
         : Visibility.Collapsed;
     public Brush StatusStripBrush => ListenState?.BadgeBrush ?? Brushes.Transparent;
-    public Visibility StatusStripVisibility => ListenState is { IsConflict: true }
-        || ListenState is { IsGroupSummary: true, ListeningCount: > 0 }
-        || ListenState is { IsListening: true }
-            ? Visibility.Visible
-            : Visibility.Collapsed;
+    public Visibility StatusStripVisibility => ListeningBadgeVisibility;
     public IReadOnlyList<MacroLibraryTreeNode> Children { get; }
     public bool IsGroup => ProcessGroup is not null;
     public bool IsFolder => ProcessGroup is null && Item is null;
@@ -272,7 +274,11 @@ public sealed class MacroLibraryTreeNode : INotifyPropertyChanged
 
     public static MacroLibraryTreeNode Folder(string groupId, string title, IReadOnlyList<MacroLibraryTreeNode> children)
     {
-        return new MacroLibraryTreeNode(null, null, groupId, title, title, LocalizationService.Format("FolderItemCount", children.Count), "\uE8B7", FolderBrush, FontWeights.SemiBold, null, false, children);
+        var active = children.Count(child => child.ListenState?.IsListening == true);
+        var paused = children.Any(child => child.ListenState?.IsPaused == true);
+        var summary = active == 0 && !paused ? null : new MacroLibraryListenState(
+            active > 0, false, "", "", "", active, children.Count, IsGroupSummary: true, IsPaused: active == 0 && paused);
+        return new MacroLibraryTreeNode(null, null, groupId, title, title, LocalizationService.Format("FolderItemCount", children.Count), "\uE8B7", FolderBrush, FontWeights.SemiBold, summary, false, children);
     }
 
     public static MacroLibraryTreeNode Group(
@@ -294,7 +300,7 @@ public sealed class MacroLibraryTreeNode : INotifyPropertyChanged
         var subtitle = entry.Subtitle;
         if (listenState is not null)
         {
-            var parts = new[] { listenState.GroupProcessFilter, listenState.Trigger, listenState.Mode, subtitle }
+            var parts = new[] { listenState.BadgeText, listenState.GroupProcessFilter, listenState.Trigger, listenState.Mode, subtitle }
                 .Where(part => !string.IsNullOrWhiteSpace(part));
             subtitle = string.Join(" · ", parts);
         }

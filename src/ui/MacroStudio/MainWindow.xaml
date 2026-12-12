@@ -288,11 +288,10 @@
                                                 <TextBlock x:Name="PropertiesToolTitle" Text="步骤属性" Style="{StaticResource ToolWindowTitle}" />
                                             </DockPanel>
                                         </Border>
-                                        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-                                            <ContentControl x:Name="StepInspectorHost">
-                                                <controls:StepInspectorPanel x:Name="WorkspaceStepInspector" Margin="1,8,6,8" />
-                                            </ContentControl>
-                                        </ScrollViewer>
+                                        <ContentControl x:Name="StepInspectorHost"
+                                                        VerticalContentAlignment="Stretch" HorizontalContentAlignment="Stretch">
+                                            <controls:StepInspectorPanel x:Name="WorkspaceStepInspector" Margin="1,6,2,2" />
+                                        </ContentControl>
                                     </DockPanel>
                                 </Border>
                                 <Border x:Name="ConditionToolChrome" Grid.ColumnSpan="2">

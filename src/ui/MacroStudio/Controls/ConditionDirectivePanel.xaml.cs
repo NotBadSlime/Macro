@@ -70,6 +70,7 @@ public partial class ConditionDirectivePanel : UserControl
         OcrStatusText.Text = PaddleOcrBridge.DefaultStatusText;
         PaddleOcrBridge.RecognitionCompleted += OnOcrRecognitionCompleted;
         ThenActionPalette.ActionClicked += OnThenActionPaletteClicked;
+        ThenActionSequence.AddActionRequested += ShowThenActionPalette;
         ThenActionPalette.ApplyLocalization();
     }
 
@@ -1730,9 +1731,11 @@ public partial class ConditionDirectivePanel : UserControl
         return true;
     }
 
-    private void AddThenAction_Click(object sender, RoutedEventArgs e)
+    private void AddThenAction_Click(object sender, RoutedEventArgs e) => ShowThenActionPalette();
+
+    private void ShowThenActionPalette()
     {
-        if (isReadOnly) return;
+        if (isReadOnly || isRecording) return;
         if (!TryGetSelectedCondition(out _, out _))
         {
             StatusMessageRequested?.Invoke(LocalizationService.Get("SelectConditionBeforeThenAction"));
@@ -1741,6 +1744,7 @@ public partial class ConditionDirectivePanel : UserControl
 
         thenActionSequenceActive = true;
         ThenActionPalettePopup.IsOpen = true;
+        ThenActionPalette.FocusSearch();
         ScrollThenActionsIntoView();
     }
 

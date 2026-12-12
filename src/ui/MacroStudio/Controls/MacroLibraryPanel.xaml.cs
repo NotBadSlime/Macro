@@ -176,7 +176,10 @@ public partial class MacroLibraryPanel : UserControl
         MacroSearchBox.ToolTip = L("SearchMacros");
         MacroSearchPlaceholderText.Text = L("SearchMacros");
         AllMacrosFilterButton.Content = L("LibraryFilterAllMacros");
-        ConditionMacrosFilterButton.Content = L("ConditionMacroFileType");
+        ConditionMacrosFilterButton.Content = L("LibraryConditionsShort");
+        ConditionMacrosFilterButton.ToolTip = L("ConditionMacroFileType");
+        ListeningFilterButton.Content = L("LibraryFilterListening");
+        ListeningFilterButton.ToolTip = L("LibraryFilterListeningHint");
         ConditionFilterEmptyText.Text = L("LibraryFilterNoConditionMacros");
         GroupProcessFilterPlaceholderText.Text = L("ProcessFilterPlaceholder");
         RefreshConversionText();
@@ -429,7 +432,7 @@ public partial class MacroLibraryPanel : UserControl
             group.IsGlobal || string.IsNullOrWhiteSpace(group.ProcessFilter) ? L("AllProcesses") : group.ProcessFilter,
             listeningCount,
             macroStates.Count,
-            IsGroupSummary: true);
+            IsGroupSummary: true, IsPaused: listeningCount == 0 && macroStates.Any(state => state.IsPaused));
     }
 
     private List<MacroLibraryTreeNode> BuildDatabaseNodes(IReadOnlyList<MacroLibraryItem> materializedItems, string search, string? selectedId)
@@ -499,6 +502,17 @@ public partial class MacroLibraryPanel : UserControl
             .Where(item => string.Equals(item.GroupId, group.Id, StringComparison.OrdinalIgnoreCase))
             .ToList();
         var conditionMacrosOnly = ConditionMacrosFilterButton.IsChecked == true;
+        if (ListeningFilterButton.IsChecked == true)
+        {
+            // At the library root show the matching macros directly, including those in folders.
+            return groupItems.Where(item =>
+                    listeningStates.TryGetValue(item.Id, out var status) && status.IsListening
+                    && (string.IsNullOrEmpty(currentDatabaseFolder) || item.Folder == currentDatabaseFolder)
+                    && (search.Length == 0 || item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                        || item.Folder.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+                        || status.Trigger.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
+                .Select(CreateMacroNode).ToList();
+        }
         IEnumerable<MacroLibraryTreeNode> CreateVisibleMacroNodes(IEnumerable<MacroLibraryItem> items) =>
             items.Select(CreateMacroNode).Where(node => !conditionMacrosOnly || node.IsConditionMacro);
 
@@ -1375,7 +1389,10 @@ public partial class MacroLibraryPanel : UserControl
         ExplorerSelectionStatusText.Text = selectedCount > 0
             ? LF("ExplorerSelectedCount", selectedCount, totalCount)
             : LF("ExplorerItemCount", totalCount);
-        ConditionFilterEmptyText.Visibility = totalCount == 0 && ConditionMacrosFilterButton.IsChecked == true
+        var activeOnly = ListeningFilterButton.IsChecked == true;
+        ConditionFilterEmptyText.Text = L(!activeOnly ? "LibraryFilterNoConditionMacros"
+            : listeningStates.Values.Any(s => s.IsPaused) ? "LibraryListeningPaused" : "LibraryNoListeners");
+        ConditionFilterEmptyText.Visibility = totalCount == 0 && (activeOnly || ConditionMacrosFilterButton.IsChecked == true)
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -3434,6 +3451,8 @@ public partial class MacroLibraryPanel : UserControl
         MacroDocument? document = null;
         try { document = state!.LibraryStore.ReadMacro(item.Id); } catch { }
         listeningStates.TryGetValue(item.Id, out var listenState);
+        if (listenState is null && document?.Playback.Trigger is { } trigger)
+            listenState = new MacroLibraryListenState(false, false, trigger.ToString(), "", "");
         return MacroLibraryTreeNode.Macro(item, document, listenState);
     }
 

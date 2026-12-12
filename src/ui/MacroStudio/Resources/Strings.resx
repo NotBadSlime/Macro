@@ -699,7 +699,7 @@
   <data name="FolderPasted" xml:space="preserve"><value>Pasted folder: {0}</value></data>
   <data name="MacroRenamed" xml:space="preserve"><value>Renamed macro: {0}</value></data>
   <data name="FolderRenamed" xml:space="preserve"><value>Renamed folder: {0}</value></data>
-  <data name="DropActionsHint" xml:space="preserve"><value>Drop actions here or choose an item from Add.</value></data>
+  <data name="DropActionsHint" xml:space="preserve"><value>Click + to add an action or drag one here.</value></data>
   <data name="LibrarySaved" xml:space="preserve"><value>Macro library saved</value></data>
   <data name="DeleteMacroConfirm" xml:space="preserve"><value>Delete macro "{0}" from the local library?</value></data>
   <data name="DeleteDatabaseConfirm" xml:space="preserve"><value>Delete database "{0}"? Its macros will be moved to the Global database.</value></data>
@@ -800,7 +800,7 @@
   <data name="ThenActionsTitle" xml:space="preserve"><value>Run after trigger</value></data>
   <data name="ThenActionsHint" xml:space="preserve"><value>Actions to run when the condition matches. Click “Add action” or drag from the action palette.</value></data>
   <data name="AddThenAction" xml:space="preserve"><value>Add action</value></data>
-  <data name="ThenActionEmptyHint" xml:space="preserve"><value>No actions yet. Click “Add action” above to start.</value></data>
+  <data name="ThenActionEmptyHint" xml:space="preserve"><value>Click + to add an action for this condition.</value></data>
   <data name="ConditionTriggeredActionSequenceTitle" xml:space="preserve"><value>Trigger actions</value></data>
   <data name="ConditionSettingsEmptyHint" xml:space="preserve"><value>Select a condition to edit its settings.</value></data>
   <data name="SelectConditionBeforeThenAction" xml:space="preserve"><value>Select a condition first, then add actions.</value></data>
@@ -1106,4 +1106,14 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="StudioStartupGateCount" xml:space="preserve"><value>Startup gate · {0} +{1}</value></data>
   <data name="StudioWaitingForGate" xml:space="preserve"><value>Waiting for · {0}</value></data>
   <data name="StudioStartupGatesHelp" xml:space="preserve"><value>Playback starts after these conditions pass. Click to view the condition settings.</value></data>
+  <data name="StudioSequenceRows" xml:space="preserve"><value>rows</value></data>
+  <data name="StudioSequenceSummaryHelp" xml:space="preserve"><value>Rows include waits and nested steps. The schedule contains {0} steps after expanding repeats and excluding waits.</value></data>
+  <data name="LibraryPaused" xml:space="preserve"><value>Paused</value></data>
+  <data name="LibraryConflict" xml:space="preserve"><value>Conflict</value></data>
+  <data name="LibraryFilterListening" xml:space="preserve"><value>Listening</value></data>
+  <data name="LibraryFilterListeningHint" xml:space="preserve"><value>Show active listeners in this library or folder. Search by name or trigger.</value></data>
+  <data name="LibraryNoListeners" xml:space="preserve"><value>No matching active listeners.</value></data>
+  <data name="LibraryListeningPaused" xml:space="preserve"><value>Listening is paused. Resume from the top bar.</value></data>
+  <data name="MouseTrajectorySummary" xml:space="preserve"><value>{0} moves · {1} ms</value></data>
+  <data name="LibraryConditionsShort" xml:space="preserve"><value>Rules</value></data>
 </root>
