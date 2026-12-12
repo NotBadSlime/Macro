@@ -716,7 +716,14 @@
   <data name="PlaybackVersionHelp" xml:space="preserve"><value>所選版本決定按鍵、計時和條件檢查時機。OCR 文字條件一律使用目前版本辨識和比對。斷網、鎖幀等後續加入的效果卡片，以及測核與系統延遲檢查也由目前版本處理。</value></data>
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0}（目前，推薦）</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>此安裝缺少該版本的引擎檔案，播放會失敗，請重新安裝完整安裝包。</value></data>
-  <data name="PlaybackVersionNotes222" xml:space="preserve"><value>2.2.2（目前）：相對滑鼠移動支援帶加速、減速和弧線偏移的平滑軌跡。高速大位移會產生更少的輸入批次。</value></data>
+  <data name="LibraryFilterAllMacros" xml:space="preserve"><value>全部</value></data>
+  <data name="PlaybackVersionNotes230" xml:space="preserve"><value>2.3.0（目前）：改善滑鼠絕對座標定位，短弧線移動增加中點取樣。</value></data>
+  <data name="LibraryPaused" xml:space="preserve"><value>已暫停</value></data>
+  <data name="LibraryConflict" xml:space="preserve"><value>按鍵衝突</value></data>
+  <data name="LibraryFilterListening" xml:space="preserve"><value>監聽中</value></data>
+  <data name="LibraryFilterListeningHint" xml:space="preserve"><value>只顯示目前資料庫或資料夾中正在監聽的巨集，可搜尋名稱或觸發鍵。</value></data>
+  <data name="LibraryNoListeners" xml:space="preserve"><value>沒有符合條件的監聽中巨集。</value></data>
+  <data name="LibraryListeningPaused" xml:space="preserve"><value>已暫停監聽。點擊頂欄的「恢復監聽」即可繼續。</value></data>
   <data name="PlaybackVersionNotes203" xml:space="preserve"><value>2.0.4（目前）：新增版本切換器；移除並行卡片，同一時間只執行一個巨集；引擎同 2.0.3：冷啟動首次熱鍵從約 2 毫秒降到約 250 微秒；按鍵時長從 SendInput 開始時起算；SendInput 耗時補償；可選熱鍵啟動對齊與 Raw Input 熱鍵；測核避開中斷密集的核心；系統延遲檢查。</value></data>
   <data name="PlaybackVersionNotes202" xml:space="preserve"><value>2.0.2：迴圈末尾的等待不再被丟棄，週期等於寫下的總時長；預設間隔只推遲這一次放開，不再推遲整條時間線；修復「巨集基礎控制」確定後設定不生效。</value></data>
   <data name="PlaybackVersionNotes201" xml:space="preserve"><value>2.0.1（測試版）：熱鍵入口與啟動預熱——啟動時預熱播放路徑，低抖動熱鍵待命時保持計時器解析度；增加診斷追蹤。播放時間線與 2.0.0 相同。</value></data>

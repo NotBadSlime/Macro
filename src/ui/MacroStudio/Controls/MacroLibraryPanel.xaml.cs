@@ -169,6 +169,9 @@ public partial class MacroLibraryPanel : UserControl
         ExportMacroButton.Content = L("ExportMacro");
         MacroSearchBox.ToolTip = L("SearchMacros");
         MacroSearchPlaceholderText.Text = L("SearchMacros");
+        AllMacrosFilterButton.Content = L("LibraryFilterAllMacros");
+        ListeningFilterButton.Content = L("LibraryFilterListening");
+        ListeningFilterButton.ToolTip = L("LibraryFilterListeningHint");
         GroupProcessFilterPlaceholderText.Text = L("ProcessFilterPlaceholder");
         RefreshConversionText();
 
@@ -302,7 +305,7 @@ public partial class MacroLibraryPanel : UserControl
 
         refreshTreeAfterRename = false;
 
-        var search = MacroSearchBox.Text.Trim();
+        var search = showingDatabaseContents ? MacroSearchBox.Text.Trim() : string.Empty;
         var previousScrollOffset = showingDatabaseContents
             ? FindVisualChild<ScrollViewer>(ExplorerListView)?.VerticalOffset ?? 0
             : GetMacroTreeScrollViewer()?.VerticalOffset ?? 0;
@@ -420,7 +423,8 @@ public partial class MacroLibraryPanel : UserControl
             group.IsGlobal || string.IsNullOrWhiteSpace(group.ProcessFilter) ? L("AllProcesses") : group.ProcessFilter,
             listeningCount,
             macroStates.Count,
-            IsGroupSummary: true);
+            IsGroupSummary: true,
+            IsPaused: listeningCount == 0 && macroStates.Any(item => item.IsPaused));
     }
 
     private List<MacroLibraryTreeNode> BuildDatabaseNodes(IReadOnlyList<MacroLibraryItem> materializedItems, string search, string? selectedId)
@@ -489,8 +493,30 @@ public partial class MacroLibraryPanel : UserControl
         var groupItems = materializedItems
             .Where(item => string.Equals(item.GroupId, group.Id, StringComparison.OrdinalIgnoreCase))
             .ToList();
+        var onlyListening = ListeningFilterButton.IsChecked == true;
+        bool Matches(MacroLibraryItem item) =>
+            search.Length == 0 || item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || item.Folder.Contains(search, StringComparison.CurrentCultureIgnoreCase)
+            || (listeningStates.TryGetValue(item.Id, out var binding)
+                && binding.Trigger.Contains(search, StringComparison.OrdinalIgnoreCase));
+        var atRoot = string.IsNullOrWhiteSpace(currentDatabaseFolder);
         var nodes = new List<MacroLibraryTreeNode>();
-        if (string.IsNullOrWhiteSpace(currentDatabaseFolder))
+        if (onlyListening)
+        {
+            var scope = groupItems.Where(item => (atRoot || item.Folder == currentDatabaseFolder) && Matches(item));
+            var paused = false;
+            foreach (var item in scope)
+            {
+                if (!listeningStates.TryGetValue(item.Id, out var binding)) continue;
+                if (binding.IsListening) nodes.Add(CreateMacroNode(item));
+                paused |= binding.IsPaused;
+            }
+            ListeningEmptyText.Text = L(paused ? "LibraryListeningPaused" : "LibraryNoListeners");
+            ListeningEmptyText.Visibility = nodes.Count == 0 ? Visibility.Visible : Visibility.Collapsed;
+            return nodes;
+        }
+        ListeningEmptyText.Visibility = Visibility.Collapsed;
+        if (atRoot)
         {
             var folderNames = state!.LibrarySnapshot.GroupFolders
                 .Where(folder => string.Equals(folder.GroupId, group.Id, StringComparison.OrdinalIgnoreCase))
@@ -507,7 +533,7 @@ public partial class MacroLibraryPanel : UserControl
                     .ToList();
                 if (!string.IsNullOrWhiteSpace(search)
                     && !folder.Contains(search, StringComparison.CurrentCultureIgnoreCase)
-                    && !children.Any(child => child.Title.Contains(search, StringComparison.CurrentCultureIgnoreCase)))
+                    && !children.Any(child => child.Item is { } item && Matches(item)))
                 {
                     continue;
                 }
@@ -518,8 +544,7 @@ public partial class MacroLibraryPanel : UserControl
 
         nodes.AddRange(groupItems
             .Where(item => string.Equals(item.Folder, currentDatabaseFolder, StringComparison.Ordinal))
-            .Where(item => string.IsNullOrWhiteSpace(search)
-                || item.Name.Contains(search, StringComparison.CurrentCultureIgnoreCase))
+            .Where(Matches)
             .Select(CreateMacroNode));
         return nodes;
     }
@@ -744,6 +769,11 @@ public partial class MacroLibraryPanel : UserControl
             ResultMessage?.Invoke(L("LibraryPathNotFound"));
             SyncDatabasePathBox();
         }
+    }
+
+    private void MacroFilter_Checked(object sender, RoutedEventArgs e)
+    {
+        if (IsLoaded) RefreshTree();
     }
 
     private void MacroSearchBox_TextChanged(object sender, TextChangedEventArgs e) => RefreshList();
@@ -1298,6 +1328,9 @@ public partial class MacroLibraryPanel : UserControl
         };
         var panelKey = mode is "smallIcons" or "largeIcons" ? "ExplorerTilesPanel" : "ExplorerRowsPanel";
         ExplorerListView.ItemTemplate = (DataTemplate)Resources[templateKey];
+        // Give icon tiles a finite wrapping width. Only the multi-column details view scrolls sideways.
+        ScrollViewer.SetHorizontalScrollBarVisibility(ExplorerListView,
+            mode == "details" ? ScrollBarVisibility.Auto : ScrollBarVisibility.Disabled);
         ExplorerListView.ItemsPanel = (ItemsPanelTemplate)Resources[panelKey];
         ExplorerDetailsHeader.Visibility = mode == "details" ? Visibility.Visible : Visibility.Collapsed;
 
@@ -3405,6 +3438,8 @@ public partial class MacroLibraryPanel : UserControl
         MacroDocument? document = null;
         try { document = state!.LibraryStore.ReadMacro(item.Id); } catch { }
         listeningStates.TryGetValue(item.Id, out var listenState);
+        if (listenState is null && document?.Playback.Trigger is { } trigger)
+            listenState = new MacroLibraryListenState(false, false, trigger.ToString(), "", "");
         return MacroLibraryTreeNode.Macro(item, document, listenState);
     }
 

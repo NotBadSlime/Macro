@@ -152,7 +152,7 @@
             <Setter Property="Foreground" Value="{DynamicResource PrimaryText}" />
             <Setter Property="Background" Value="Transparent" />
             <Setter Property="FocusVisualStyle" Value="{x:Null}" />
-            <Setter Property="ToolTip" Value="{Binding Subtitle}" />
+            <Setter Property="ToolTip" Value="{Binding ExplorerToolTip}" />
             <Setter Property="Template">
                 <Setter.Value>
                     <ControlTemplate TargetType="{x:Type ListViewItem}">
@@ -202,6 +202,41 @@
             <WrapPanel IsItemsHost="True" Orientation="Horizontal" />
         </ItemsPanelTemplate>
 
+        <Style x:Key="LibraryFilterTab" TargetType="RadioButton">
+            <Setter Property="Foreground" Value="{DynamicResource SecondaryText}" />
+            <Setter Property="Cursor" Value="Hand" />
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="RadioButton">
+                        <Border x:Name="Tab" CornerRadius="6" Padding="5,4" Background="Transparent"
+                                TextElement.Foreground="{TemplateBinding Foreground}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" />
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource PanelRaised}" />
+                            </Trigger>
+                            <Trigger Property="IsChecked" Value="True">
+                                <Setter TargetName="Tab" Property="Background" Value="{DynamicResource Accent}" />
+                                <Setter Property="Foreground" Value="White" />
+                                <Setter Property="FontWeight" Value="SemiBold" />
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+        <DataTemplate x:Key="ListenerBadge">
+            <Grid Margin="0,2,0,0" HorizontalAlignment="Left">
+                <Border Background="{Binding ListeningBadgeBrush}" Opacity="0.16" CornerRadius="5" />
+                <DockPanel Margin="5,1">
+                    <Ellipse Fill="{Binding ListeningBadgeBrush}" Width="7" Height="7" Margin="0,0,4,0" />
+                    <TextBlock Text="{Binding ListeningDetail}" FontSize="11" FontWeight="SemiBold"
+                               Foreground="{DynamicResource PrimaryText}" TextTrimming="CharacterEllipsis" />
+                </DockPanel>
+            </Grid>
+        </DataTemplate>
+
         <DataTemplate x:Key="ExplorerDetailsTemplate">
             <Grid MinHeight="34" Margin="5,1">
                 <Grid.ColumnDefinitions>
@@ -213,7 +248,10 @@
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="18" Foreground="{Binding Accent}" VerticalAlignment="Center" />
                 <Grid Grid.Column="1" Margin="4,0,8,0">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" />
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ListenerBadge}" Focusable="False" Visibility="{Binding ListeningBadgeVisibility}" />
+                    </StackPanel>
                     <TextBox Text="{Binding RenameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource ExplorerRenameTextBoxStyle}"
                              Loaded="RenameTextBox_Loaded" KeyDown="RenameTextBox_KeyDown" LostFocus="RenameTextBox_LostFocus" />
@@ -225,7 +263,7 @@
         </DataTemplate>
 
         <DataTemplate x:Key="ExplorerListTemplate">
-            <Grid Width="260" MinHeight="44" Margin="6,2">
+            <Grid MinHeight="44" Margin="6,2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="34" />
                     <ColumnDefinition Width="*" />
@@ -234,12 +272,16 @@
                 <Grid Grid.Column="1" Margin="5,0,0,0">
                     <StackPanel x:Name="ListTitlePanel" VerticalAlignment="Center">
                         <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" />
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ListenerBadge}" Focusable="False" Visibility="{Binding ListeningBadgeVisibility}" />
                         <TextBlock Text="{Binding Subtitle}" Foreground="{DynamicResource SecondaryText}" FontSize="10" TextTrimming="CharacterEllipsis">
                             <TextBlock.Style>
                                 <Style TargetType="{x:Type TextBlock}">
                                     <Setter Property="Visibility" Value="Visible" />
                                     <Style.Triggers>
                                         <DataTrigger Binding="{Binding IsRenaming}" Value="True">
+                                            <Setter Property="Visibility" Value="Collapsed" />
+                                        </DataTrigger>
+                                        <DataTrigger Binding="{Binding ListeningBadgeVisibility}" Value="Visible">
                                             <Setter Property="Visibility" Value="Collapsed" />
                                         </DataTrigger>
                                     </Style.Triggers>
@@ -255,14 +297,17 @@
         </DataTemplate>
 
         <DataTemplate x:Key="ExplorerSmallIconTemplate">
-            <Grid Width="170" Height="38" Margin="5,2">
+            <Grid Width="170" MinHeight="42" Margin="5,2">
                 <Grid.ColumnDefinitions>
                     <ColumnDefinition Width="30" />
                     <ColumnDefinition Width="*" />
                 </Grid.ColumnDefinitions>
                 <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="19" Foreground="{Binding Accent}" VerticalAlignment="Center" />
                 <Grid Grid.Column="1" Margin="4,0,0,0">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" VerticalAlignment="Center" />
+                    <StackPanel VerticalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" />
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ListenerBadge}" Focusable="False" Visibility="{Binding ListeningBadgeVisibility}" />
+                    </StackPanel>
                     <TextBox Text="{Binding RenameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource ExplorerRenameTextBoxStyle}"
                              VerticalAlignment="Center" Loaded="RenameTextBox_Loaded" KeyDown="RenameTextBox_KeyDown" LostFocus="RenameTextBox_LostFocus" />
@@ -271,14 +316,17 @@
         </DataTemplate>
 
         <DataTemplate x:Key="ExplorerLargeIconTemplate">
-            <Grid Width="112" Height="104" Margin="7">
+            <Grid Width="120" Height="122" Margin="7">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="58" />
                     <RowDefinition Height="*" />
                 </Grid.RowDefinitions>
                 <TextBlock Text="{Binding Icon}" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets" FontSize="42" Foreground="{Binding Accent}" HorizontalAlignment="Center" VerticalAlignment="Center" />
                 <Grid Grid.Row="1">
-                    <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="38" />
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock Text="{Binding Title}" Style="{StaticResource ExplorerTitleTextStyle}" TextAlignment="Center" TextWrapping="Wrap" MaxHeight="38" />
+                        <ContentControl Content="{Binding}" ContentTemplate="{StaticResource ListenerBadge}" Focusable="False" Visibility="{Binding ListeningBadgeVisibility}" />
+                    </StackPanel>
                     <TextBox Text="{Binding RenameText, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}"
                              Style="{StaticResource ExplorerRenameTextBoxStyle}"
                              VerticalAlignment="Top" Loaded="RenameTextBox_Loaded" KeyDown="RenameTextBox_KeyDown" LostFocus="RenameTextBox_LostFocus" />
@@ -345,6 +393,15 @@
                         </TextBlock.Style>
                     </TextBlock>
                     </Grid>
+                    <Border Margin="0,0,0,8" CornerRadius="8" Padding="2" BorderThickness="1"
+                            BorderBrush="{DynamicResource PanelBorder}" Background="{DynamicResource PanelBackground}">
+                        <UniformGrid Rows="1">
+                            <RadioButton x:Name="AllMacrosFilterButton" Style="{StaticResource LibraryFilterTab}"
+                                         IsChecked="True" Content="全部" Checked="MacroFilter_Checked" />
+                            <RadioButton x:Name="ListeningFilterButton" Style="{StaticResource LibraryFilterTab}"
+                                         Content="监听中" Checked="MacroFilter_Checked" />
+                        </UniformGrid>
+                    </Border>
                     <Grid Margin="0,0,0,10">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="*" />
@@ -545,6 +602,8 @@
                             </ContextMenu>
                         </ListView.ContextMenu>
                     </ListView>
+                    <TextBlock x:Name="ListeningEmptyText" Grid.Row="1" Margin="12,20" Foreground="{DynamicResource SecondaryText}"
+                               IsHitTestVisible="False" TextWrapping="Wrap" TextAlignment="Center" Visibility="Collapsed" />
                     <TextBlock x:Name="ExplorerSelectionStatusText"
                                Grid.Row="2"
                                Margin="4,5,4,0"

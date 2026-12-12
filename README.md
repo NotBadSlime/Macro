@@ -10,12 +10,18 @@ MacroHID 是 Windows 10/11 x64 上的本机键鼠宏工具。目的是把各大�
 
 源码一键打包：双击根目录的 `打包.cmd`，默认同时生成安装包、便携包、免安装本地运行版，安装包与便携包固定放在 `artifacts/packages`，本地运行版固定放在 `artifacts/local-run`，并更新桌面 `Start Item` 目录中的“MacroHID 本地版”快捷方式。详见 [打包说明](docs/packaging.md)。
 
-当前工作台版本是 **2.2.2**（[发布说明](docs/releases/2.2.2.md)）。安装文件在 GitHub [Releases](https://github.com/NotBadSlime/Macro/releases)：
+当前工作台版本是 **2.3.0**（[发布说明](docs/releases/2.3.0.md)）。安装文件在 GitHub [Releases](https://github.com/NotBadSlime/Macro/releases)：
 
 - `MacroHID-Setup-x64.exe`：安装包。从浏览器下载后，请先右键该文件 → 属性 → 勾选「解除锁定」→ 确定，再双击安装。若弹出「无法在临时目录中执行文件 / Error 4551」或 Windows 安全中心提示「无法确认发布者」，按 [安装说明里的解除拦截步骤](docs/installer.md#从网上下载后被拦截) 处理，或改下便携包。
 - `MacroHID-Portable-x64.zip`：解压后得到与安装版相同的 `MacroHID` 目录，双击根目录里的 `MacroStudio.cmd` 即可。zip 同样先解除锁定再解压。
 
 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64）。安装包不内置运行时。控制管理员窗口时，请以管理员身份运行 MacroStudio。
+
+### 2.3.0 工作台新增与优化
+
+- 打开宏库后，在搜索框下选择「监听中」。根目录会列出本库各文件夹内实际监听的宏，进入文件夹后只查看该文件夹。可按名称、文件夹或触发键搜索。
+- 绿色标记显示实际监听的触发键。暂停后可以在「全部」里查看已暂停的宏。仅设置了触发键的宏不会标为监听中。
+- 改进当前播放引擎的鼠标绝对坐标换算和短弧线采样。[工作台 2.3.0 说明](docs/releases/2.3.0.md)
 
 ### 2.2.2 工作台新增与优化
 

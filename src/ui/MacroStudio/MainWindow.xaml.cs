@@ -22,7 +22,8 @@ namespace MacroStudio;
 
 public partial class MainWindow : Window
 {
-    private readonly MacroLibraryStore libraryStore = new(MacroLibraryStore.GetDefaultRoot());
+    private readonly MacroLibraryStore libraryStore;
+    private readonly bool isWorkspacePreview;
     private readonly MacroEditorState editorState;
     private readonly ActionTemplateInsertGate actionTemplateInsertGate = new();
     private readonly DispatcherTimer autoSaveTimer;
@@ -48,7 +49,8 @@ public partial class MainWindow : Window
     private bool listeningPaused;
     private bool pauseOwnedByCapture;
     private bool coreHotkeysSuspended;
-    private readonly List<string> pausedListeningIds = [];
+    private readonly HashSet<string> pausedListeningIds = new(StringComparer.OrdinalIgnoreCase);
+    private bool bindingsInstalled;
     private bool updatingLanguageComboBox;
     private bool updatingWorkspaceMenu;
     private bool syncingJsonPanel;
@@ -69,8 +71,12 @@ public partial class MainWindow : Window
         public string EffectiveProcessFilter => GroupProcessFilter;
     }
 
-    public MainWindow()
+    public MainWindow() : this(new MacroLibraryStore(MacroLibraryStore.GetDefaultRoot()), false) { }
+
+    internal MainWindow(MacroLibraryStore libraryStore, bool isWorkspacePreview)
     {
+        this.libraryStore = libraryStore;
+        this.isWorkspacePreview = isWorkspacePreview;
         editorState = new MacroEditorState(libraryStore);
 
         InitializeComponent();
@@ -95,17 +101,18 @@ public partial class MainWindow : Window
             PerformanceStatusText.ToolTip = $"准备后端：{preparation.Backend}\n回退 / 准备原因：{(reason.Length == 0 ? "无" : reason)}";
         };
         ContentRendered += MainWindow_ContentRendered;
-        LocalizationService.Initialize();
+        if (!isWorkspacePreview) LocalizationService.Initialize();
         ConfigureWorkspaceDockHost();
         RefreshThemeToggleButton();
 
         InitializeLanguageComboBox();
         InitializePanels();
         LibraryPanel.SetRuntimePrecisionControls(runtimePrecisionSettings);
-        WarmUpRuntimePrecision();
+        if (!isWorkspacePreview) WarmUpRuntimePrecision();
         InitializeWorkspacePanels();
         ApplyLocalization();
         InitializeMacroLibrary();
+        if (isWorkspacePreview) return;
         coreSelectionTimer.Start();
         PollAutomaticCoreSelection();
         RefreshKeyboardHook();
@@ -218,7 +225,7 @@ public partial class MainWindow : Window
         RegisterWorkspacePanel("playback", WorkspaceTitle("WorkspacePanelPlayback"), PlaybackToolChrome, PlaybackPanelHost, WorkspaceDockRegion.Right, 390, 2);
         RegisterWorkspacePanel("json", WorkspaceTitle("AdvancedJson"), JsonToolChrome, JsonPanelHost, WorkspaceDockRegion.Bottom, 230, 0, defaultIsVisible: false);
 
-        workspaceLayout = WorkspaceLayoutStore.Load();
+        if (!isWorkspacePreview) workspaceLayout = WorkspaceLayoutStore.Load();
         ApplyDockSizes();
         ApplyWorkspaceLayout();
         UpdateWorkspaceMenuChecks();
@@ -816,6 +823,7 @@ public partial class MainWindow : Window
 
     private void SaveWorkspaceLayout()
     {
+        if (isWorkspacePreview) return;
         var panels = new Dictionary<string, WorkspacePanelLayout>(StringComparer.OrdinalIgnoreCase);
         var dockSizes = DockHost.CaptureDockSizes();
         foreach (var panel in workspacePanels.Values)
@@ -1384,7 +1392,14 @@ public partial class MainWindow : Window
         {
             var candidates = await Task.Run(() => BuildListeningCandidates().Where(c => activeIds.Contains(c.Item.Id)).ToList());
             if (requested != listeningUpdateGeneration || shutdownStarted) return;
-            if (candidates.Count == 0) { StopListeningControllers(); listening = false; RefreshKeyboardHook(); return; }
+            if (candidates.Count == 0)
+            {
+                StopListeningControllers();
+                listening = false;
+                RefreshKeyboardHook();
+                RefreshLibraryListeningState();
+                return;
+            }
             await StartListeningCandidates(candidates, editorState.SelectedMacroId is { } id ? [id] : null);
         }
         catch (Exception ex) { AppLog.Error("Listening", "Update failed; retaining previous definitions", ex); SetErrorStatus(ex); }
@@ -1931,7 +1946,8 @@ public partial class MainWindow : Window
         if (!listeningPaused)
         {
             pausedListeningIds.Clear();
-            pausedListeningIds.AddRange(listeningControllers.Keys);
+            pausedListeningIds.UnionWith(listeningControllers.Keys);
+            listeningPaused = true;
             StopAllPlayback();
             listening = false;
             StopListeningControllers();
@@ -1941,7 +1957,6 @@ public partial class MainWindow : Window
             PlaybackPanelControl.SetPlaybackResult(L("HotkeyListenerStopped"));
         }
 
-        listeningPaused = true;
         if (userRequested)
         {
             pauseOwnedByCapture = false;
@@ -1959,6 +1974,7 @@ public partial class MainWindow : Window
         UpdatePauseListeningButton();
         var ids = pausedListeningIds.ToHashSet(StringComparer.OrdinalIgnoreCase);
         pausedListeningIds.Clear();
+        RefreshLibraryListeningState();
         if (ids.Count == 0)
         {
             RefreshKeyboardHook();
@@ -2059,7 +2075,7 @@ public partial class MainWindow : Window
         var macroIds = snapshot.Items
             .Where(item => groupSet.Contains(item.GroupId))
             .Select(item => item.Id)
-            .Where(id => listeningControllers.ContainsKey(id))
+            .Where(id => listeningControllers.ContainsKey(id) || pausedListeningIds.Contains(id))
             .ToList();
         foreach (var id in macroIds)
         {
@@ -2163,6 +2179,7 @@ public partial class MainWindow : Window
     private void StopListeningController(string id)
     {
         listeningUpdateGeneration++;
+        pausedListeningIds.Remove(id);
         listeningBindings.Remove(id);
         listeningPlaybackModes.Remove(id);
         listeningFingerprints.Remove(id);
@@ -2207,6 +2224,7 @@ public partial class MainWindow : Window
             }));
         listening = listeningControllers.Count > 0;
         UpdatePrecisionWarmLease();
+        bindingsInstalled = false;
         if (bindings.Count == 0) { keyboardHook?.Stop(); return; }
         if (keyboardHook is not null && keyboardHook.Mode != runtimePrecisionSettings.HotkeyInput)
         {
@@ -2221,6 +2239,7 @@ public partial class MainWindow : Window
             keyboardHook.TriggerReleased += KeyboardHook_TriggerReleased;
         }
         keyboardHook.Start(bindings);
+        bindingsInstalled = true;
     }
 
     private List<ListeningCandidate> BuildListeningCandidates()
@@ -2356,12 +2375,28 @@ public partial class MainWindow : Window
         var states = new Dictionary<string, MacroLibraryListenState>(StringComparer.OrdinalIgnoreCase);
         foreach (var candidate in candidates)
         {
-            states[candidate.Item.Id] = new MacroLibraryListenState(
-                listeningControllers.ContainsKey(candidate.Item.Id),
-                conflictIds.Contains(candidate.Item.Id),
+            var id = candidate.Item.Id;
+            states[id] = new MacroLibraryListenState(
+                false,
+                conflictIds.Contains(id),
                 candidate.Trigger.ToString(),
                 FormatPlaybackModeSummary(candidate.Document.Playback),
-                string.IsNullOrWhiteSpace(candidate.EffectiveProcessFilter) ? L("AllProcesses") : candidate.EffectiveProcessFilter);
+                string.IsNullOrWhiteSpace(candidate.EffectiveProcessFilter) ? L("AllProcesses") : candidate.EffectiveProcessFilter,
+                IsPaused: listeningPaused && pausedListeningIds.Contains(id));
+        }
+
+        // An edit can still be preparing, or fail to replace the running definition.
+        // Only report the trigger that was successfully installed in the hotkey front end.
+        if (bindingsInstalled)
+        {
+            foreach (var (id, trigger) in listeningBindings)
+            {
+                if (!listeningControllers.ContainsKey(id)) continue;
+                var filter = listeningGroupProcessFilters.GetValueOrDefault(id);
+                states[id] = new MacroLibraryListenState(true, false, trigger.ToString(),
+                    states.GetValueOrDefault(id)?.Mode ?? "",
+                    string.IsNullOrWhiteSpace(filter) ? L("AllProcesses") : filter);
+            }
         }
 
         LibraryPanel.SetListeningStates(states);
@@ -3165,6 +3200,7 @@ public partial class MainWindow : Window
     protected override void OnSourceInitialized(EventArgs e)
     {
         base.OnSourceInitialized(e);
+        if (isWorkspacePreview) return;
         var handle = new WindowInteropHelper(this).Handle;
         var source = HwndSource.FromHwnd(handle);
         if (source is null)
@@ -3824,6 +3860,11 @@ public partial class MainWindow : Window
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e)
     {
+        if (isWorkspacePreview)
+        {
+            base.OnClosing(e);
+            return;
+        }
         if (exitConfirmed)
         {
             if (!shutdownFinished)

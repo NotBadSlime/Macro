@@ -189,7 +189,12 @@ public static class SendInputEncoder
             return 0;
         }
 
-        return (int)Math.Round((value - origin) * 65535.0 / (size - 1), MidpointRounding.AwayFromZero);
+        // SendInput uses 16-bit absolute coordinates. Aim at the centre of the
+        // destination pixel instead of a boundary, including on negative-origin desktops.
+        var pixel = Math.Clamp((long)value - origin, 0, size - 1L);
+        if (pixel == 0) return 0;
+        if (pixel == size - 1L) return ushort.MaxValue;
+        return (int)(((2 * pixel + 1) << 15) / size);
     }
 
     private static void AddMouseButtonPackets(List<SendInputPacket> packets, MouseButton button, ButtonActionKind kind)

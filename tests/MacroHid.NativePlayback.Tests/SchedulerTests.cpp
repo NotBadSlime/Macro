@@ -623,7 +623,13 @@ int main(int argc, char** argv)
                 MhpSetHotStandby(0);
                 g_sharedScheduler.OnPowerDisplay(false);
                 Check(MhpGetPowerHold() == 1, "power hold released before settle");
-                for (int i = 0; i < 100 && MhpGetPowerHold(); i++) Sleep(10);
+                // OnPowerSettled clears powerHeld before ApplyPowerState restores the process class.
+                // Wait for both effects within the same timeout, even if the callback is preempted.
+                for (int i = 0; i < 100; ++i)
+                {
+                    if (!MhpGetPowerHold() && GetPriorityClass(GetCurrentProcess()) == maxClass) break;
+                    Sleep(10);
+                }
                 Check(MhpGetPowerHold() == 0, "power hold not released after settle");
                 Check(GetPriorityClass(GetCurrentProcess()) == maxClass, "process class not restored after power hold");
                 g_sharedScheduler.OnPowerSuspend(true);
