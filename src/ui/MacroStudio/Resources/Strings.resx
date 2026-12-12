@@ -55,10 +55,10 @@
     <value>Save</value>
   </data>
   <data name="OpenMacroFile" xml:space="preserve">
-    <value>Open macro file</value>
+    <value>Open</value>
   </data>
   <data name="SaveMacroAs" xml:space="preserve">
-    <value>Save current macro as</value>
+    <value>Save as…</value>
   </data>
   <data name="Macro" xml:space="preserve">
     <value>Macro</value>
@@ -1091,12 +1091,12 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="ExternalCommandCopied" xml:space="preserve"><value>External start command copied (3-second delay).</value></data>
   <data name="StudioCommandSearch" xml:space="preserve"><value>Search commands</value></data>
   <data name="StudioNoMatchingCommands" xml:space="preserve"><value>No matching commands</value></data>
-  <data name="StudioTabConditions" xml:space="preserve"><value>Conditions</value></data>
-  <data name="StudioTabActions" xml:space="preserve"><value>Action library</value></data>
+  <data name="StudioTabConditions" xml:space="preserve"><value>Rules</value></data>
+  <data name="StudioTabActions" xml:space="preserve"><value>Actions</value></data>
   <data name="StudioTabPlayback" xml:space="preserve"><value>Playback</value></data>
   <data name="StudioLibrary" xml:space="preserve"><value>Library</value></data>
   <data name="StudioStepProperties" xml:space="preserve"><value>Step properties</value></data>
-  <data name="StudioTabProperties" xml:space="preserve"><value>Properties</value></data>
+  <data name="StudioTabProperties" xml:space="preserve"><value>Details</value></data>
   <data name="StudioMacroPlayback" xml:space="preserve"><value>Macro playback</value></data>
   <data name="StudioStandaloneConditionSettings" xml:space="preserve"><value>Condition settings</value></data>
   <data name="StudioAddAction" xml:space="preserve"><value>Add action</value></data>
