@@ -1,6 +1,5 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using MacroHid.Core;
@@ -8,11 +7,10 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MacroHid.Runtime;
 
-public sealed record UnlockerSettings(string? FufuDirectory = null, string? Ky3Directory = null, bool AllowSlowKy3 = false);
+public sealed record UnlockerSettings(string? FufuDirectory = null, string? Ky3Directory = null, bool AllowSlowKy3 = true);
 
 public static class UnlockerConfiguration
 {
-    internal const string FufuHash = "58240C6B54A074AE6525C314B79A995ED6F614AB3626EF527EF9B88250DBBE6B";
     internal static string Root { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "MacroHID", "unlockers");
     public static event Action<FpsBackend, string>? Faulted;
     internal static void Report(FpsBackend backend, string error)
@@ -50,7 +48,8 @@ public static class UnlockerConfiguration
         {
             string directory = File.Exists(location) ? Path.GetDirectoryName(Path.GetFullPath(location))! : Path.GetFullPath(location);
             foreach (string candidate in backend == FpsBackend.Fufu
-                ? new[] { directory, Path.Combine(directory, "Plugins", "FuFuPlugin") } : new[] { directory })
+                ? new[] { directory, Path.Combine(directory, "FuFuPlugin"), Path.Combine(directory, "Plugins", "FuFuPlugin"),
+                    Path.Combine(directory, "FufuLauncher.UnlockerIsland"), Path.Combine(directory, "Plugins", "FufuLauncher.UnlockerIsland") } : new[] { directory })
                 if (File.Exists(Path.Combine(candidate, PluginName(backend))) && File.Exists(Path.Combine(candidate, ConfigName(backend)))) result.Add(candidate);
         }
         return result.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
@@ -77,22 +76,14 @@ public static class UnlockerConfiguration
         if (candidates.Length != 1) throw new InvalidOperationException($"{backend}：请在「解帧器设置」选择安装目录（检测到 {candidates.Length} 个候选）。");
         return candidates[0];
     }
-    internal static void Validate(FpsBackend backend, string directory)
+    internal static void ValidateKy3(string directory)
     {
-        string dll = Path.Combine(directory, PluginName(backend));
-        if (backend == FpsBackend.Fufu)
-        {
-            if (Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dll))) != FufuHash)
-                throw new InvalidOperationException("Fufu DLL 版本不受支持，请更新适配；未修改配置。");
-        }
-        else
-        {
-            var state = Ky3ReloadPatch.Inspect(dll);
-            if (state == Ky3PatchState.Unsupported) throw new InvalidOperationException("KY3 DLL 版本不受支持，请更新适配；未修改配置。");
-            if (state == Ky3PatchState.Original && !Load().AllowSlowKy3)
-                throw new InvalidOperationException("请在「解帧器设置」安装 KY3 20 毫秒补丁并重新启动游戏，或明确启用 2 秒备用模式。");
-        }
-        GameFpsDiagnostics.Log($"CONFIG DLL backend={backend} path={dll} sha256={Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(dll)))}");
+        // Ordinary configuration writes do not depend on a particular DLL build.
+        // Only an explicit fast-only preference requires a known patched version.
+        if (Load().AllowSlowKy3) return;
+        var dll = Path.Combine(directory, PluginName(FpsBackend.Ky3));
+        if (Ky3ReloadPatch.Inspect(dll) != Ky3PatchState.Patched)
+            throw new InvalidOperationException("KY3 未检测到已验证的快速模式。请在「解帧器设置」勾选「允许 KY3 常规配置模式」并保存。");
     }
     public static int ReadConfigurationTarget(FpsBackend backend, string directory)
     {

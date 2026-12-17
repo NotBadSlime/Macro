@@ -118,8 +118,42 @@ internal static class UnlockerConfigTests
             Require(UnlockerConfiguration.FindDirectories(FpsBackend.Ky3, new[] { directory, directory }).Length == 1, "deduplicate");
             UnlockerConfiguration.Save(new(directory, another, true));
             Require(UnlockerConfiguration.Load() == new UnlockerSettings(directory, another, true), "local settings persistence");
-            Fails(() => UnlockerConfiguration.Validate(FpsBackend.Ky3, directory));
-            Fails(() => UnlockerConfiguration.Validate(FpsBackend.Fufu, directory));
+            UnlockerConfiguration.ValidateKy3(directory);
+            UnlockerConfiguration.Save(new(directory, directory, false));
+            Fails(() => ConfigFpsChannel.Open(FpsBackend.Ky3).Dispose());
+            UnlockerConfiguration.Save(new(directory, directory));
+            CheckConfigPlayback(directory, ky3, FpsBackend.Ky3, "[Settings]\nenableFps=1\ntargetFps=116\nother=45\n");
+            File.WriteAllText(ky3, "[Settings]\nenableFps=1\ntargetFps=12\n");
+            using (var crashed = ConfigFpsChannel.Open(FpsBackend.Ky3)) crashed.Write(178);
+            Require(UnlockerConfiguration.RecoverPending().Count == 1
+                && UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, directory) == 12,
+                "recover KY3 original targets below 30 FPS");
+            string fufuDll = Path.Combine(directory, UnlockerConfiguration.PluginName(FpsBackend.Fufu));
+            File.WriteAllText(fufuDll, "first Fufu build fixture");
+            CheckConfigPlayback(directory, fufu, FpsBackend.Fufu, initial.Replace("10000", "120"));
+            File.WriteAllText(fufu, initial);
+            using (var owner = ConfigFpsChannel.Open(FpsBackend.Fufu))
+            {
+                owner.Write(178);
+                Require(owner.Read() == 178, "Fufu config can be updated without a recognized DLL hash");
+                File.WriteAllText(fufuDll, "updated Fufu build fixture");
+                owner.Write(179);
+                Require(owner.Read() == 179, "Fufu DLL updates do not disrupt config writes");
+                owner.Restore(10000);
+            }
+            Require(File.ReadAllText(fufu) == initial, "Fufu still restores the original config");
+            foreach (string invalid in new[]
+            {
+                initial.Replace("Value = 1\r\n", "Value = 0\r\n"),
+                initial.Replace("[TargetFps]", "[OtherTarget]"),
+                initial.Replace("Value = 10000", "Value = 10000\r\nValue = 178"),
+                initial.Replace("Value = 10000", "Value = 100001")
+            })
+            {
+                File.WriteAllText(fufu, invalid);
+                Fails(() => ConfigFpsChannel.Open(FpsBackend.Fufu).Dispose());
+                Require(File.ReadAllText(fufu) == invalid, "invalid Fufu config is rejected before writes");
+            }
             string? fixture = Environment.GetEnvironmentVariable("MACROHID_KY3_PATCH_FIXTURE");
             var fixtures = (Environment.GetEnvironmentVariable("MACROHID_KY3_PATCH_FIXTURES") ?? fixture ?? "")
                 .Split(Path.PathSeparator, StringSplitOptions.RemoveEmptyEntries);
@@ -151,6 +185,36 @@ internal static class UnlockerConfigTests
             Directory.Delete(directory, true);
         }
     }
+    private static void CheckConfigPlayback(string directory, string path, FpsBackend backend, string initial)
+    {
+        File.WriteAllText(path, initial);
+        var dll = Path.Combine(directory, UnlockerConfiguration.PluginName(backend));
+        var before = File.ReadAllBytes(dll);
+        void Apply(int fps, YsrFpsAction action)
+        {
+            if (!YsrFpsSession.TryApply(new(fps, action, backend), out string? error))
+                throw new Exception($"{backend} {action}: {error}");
+        }
+        using (new PlaybackEffectScope())
+        {
+            Apply(60, YsrFpsAction.Start);
+            Require(UnlockerConfiguration.ReadConfigurationTarget(backend, directory) == 60, "apply via normal playback");
+            Apply(178, YsrFpsAction.Start);
+            Require(UnlockerConfiguration.ReadConfigurationTarget(backend, directory) == 178, "update target");
+            Apply(0, YsrFpsAction.Stop);
+            Require(File.ReadAllText(path) == initial, "explicit restore uses first target");
+            Apply(0, YsrFpsAction.Start);
+            Require(UnlockerConfiguration.ReadConfigurationTarget(backend, directory) == 999, "zero maps to unlimited");
+        }
+        Require(File.ReadAllText(path) == initial, "playback cleanup restores original config");
+        Require(File.ReadAllBytes(dll).SequenceEqual(before), "config mode never changes the plugin");
+        using var owner = ConfigFpsChannel.Open(backend);
+        File.WriteAllText(path, backend == FpsBackend.Ky3
+            ? initial.Replace("enableFps=1", "enableFps=0") : initial.Replace("Value = 1\r\n", "Value = 0\r\n"));
+        Fails(() => owner.Write(owner.Read()));
+        Fails(() => ConfigFpsChannel.Open(backend).Dispose());
+    }
+
     private static void PatchTests(string fixture, string root)
     {
         byte[] original = File.ReadAllBytes(fixture), patched = Ky3ReloadPatch.Build(original);
@@ -165,12 +229,12 @@ internal static class UnlockerConfigTests
         File.WriteAllBytes(plugin, original);
         File.WriteAllText(config, configuration);
         UnlockerConfiguration.Save(new(Ky3Directory: root, AllowSlowKy3: true));
-        UnlockerConfiguration.Validate(FpsBackend.Ky3, root);
+        UnlockerConfiguration.ValidateKy3(root);
         Require(File.ReadAllBytes(plugin).SequenceEqual(original), "fallback validation does not patch DLL");
         UnlockerConfiguration.Save(new(Ky3Directory: root, AllowSlowKy3: false));
-        Fails(() => UnlockerConfiguration.Validate(FpsBackend.Ky3, root));
+        Fails(() => UnlockerConfiguration.ValidateKy3(root));
         File.WriteAllBytes(plugin, patched);
-        UnlockerConfiguration.Validate(FpsBackend.Ky3, root);
+        UnlockerConfiguration.ValidateKy3(root);
         Require(File.ReadAllText(config) == configuration, "version validation does not modify configuration");
         string dll = Path.Combine(root, "patch-test.dll"); File.WriteAllBytes(dll, original);
         Ky3ReloadPatch.TestGameRunning = () => true; Fails(() => Ky3ReloadPatch.Install(dll));
