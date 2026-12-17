@@ -11,11 +11,11 @@ namespace MacroStudio.Controls;
 public sealed class UnlockerSettingsWindow : Window
 {
     private readonly TextBox fufu = new(), ky3 = new();
-    private readonly CheckBox slow = new() { Content = "允许 KY3 原版 2 秒备用模式（只在无法使用补丁时选择）" };
+    private readonly CheckBox slow = new() { Content = "允许 KY3 常规配置模式（推荐，新版无需补丁；取消勾选则仅接受已验证的快速模式）" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
     public UnlockerSettingsWindow()
     {
-        Title = "解帧器设置 · 测试版"; Width = 730; Height = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "解帧器设置"; Width = 730; Height = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "PageBackground");
         SetResourceReference(ForegroundProperty, "PrimaryText");
         var saved = UnlockerConfiguration.Load(); fufu.Text = saved.FufuDirectory ?? ""; ky3.Text = saved.Ky3Directory ?? ""; slow.IsChecked = saved.AllowSlowKy3;
@@ -31,7 +31,7 @@ public sealed class UnlockerSettingsWindow : Window
         Button(buttons, "处理异常退出恢复记录", Recover);
         panel.Children.Add(buttons);
         panel.Children.Add(new TextBlock { Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap,
-            Text = "安装或恢复补丁前必须退出游戏；操作完成后重新启动游戏。补丁保留原 DLL 备份。未知版本不修改。\nFufu 原版配置通常需约 100–200 毫秒加载，再等待游戏回调；需进入游戏世界验证。KY3 20 毫秒是检查间隔，不代表实际帧率响应时间。\n两种配置通道都在等待解帧器应用，短时间切换可能被合并。请先完成本机游戏内实测。" });
+            Text = "芙芙和 KY3 的锁帧、恢复只修改配置中的目标帧率，不修改 DLL。播放结束会自动恢复首次锁帧前的目标值。\n实际生效时间取决于插件重载配置的频率，过快切换可能被合并。\n补丁按钮仅用于已适配的旧版 KY3，操作前需退出游戏。" });
         panel.Children.Add(status); Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
     private void AddDirectory(Panel parent, string label, TextBox box, FpsBackend backend)
@@ -71,19 +71,24 @@ public sealed class UnlockerSettingsWindow : Window
     private void Save()
     {
         string? fufuDirectory = DirectoryFor(fufu, FpsBackend.Fufu), ky3Directory = DirectoryFor(ky3, FpsBackend.Ky3);
+        var targets = new List<string>();
         if (fufuDirectory is not null)
-            UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Fufu, fufuDirectory);
-        if (ky3Directory is not null && Ky3ReloadPatch.Inspect(Path.Combine(ky3Directory, UnlockerConfiguration.PluginName(FpsBackend.Ky3))) == Ky3PatchState.Unsupported)
-            throw new InvalidOperationException("KY3 DLL 版本不受支持，拒绝套用补丁。");
-        if (ky3Directory is not null) UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, ky3Directory);
+            targets.Add($"芙芙 {UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Fufu, fufuDirectory)} FPS");
+        if (ky3Directory is not null)
+            targets.Add($"KY3 {UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, ky3Directory)} FPS");
         UnlockerConfiguration.Save(new(fufuDirectory, ky3Directory, slow.IsChecked == true));
-        status.Text = "设置已保存。" + (ky3Directory is null ? "" : " KY3 状态：" + Ky3ReloadPatch.Inspect(Path.Combine(ky3Directory, UnlockerConfiguration.PluginName(FpsBackend.Ky3))));
+        status.Text = targets.Count == 0 ? "设置已保存。" : $"已保存配置目标：{string.Join("，", targets)}。";
+        if (ky3Directory is not null && slow.IsChecked != true
+            && Ky3ReloadPatch.Inspect(Path.Combine(ky3Directory, UnlockerConfiguration.PluginName(FpsBackend.Ky3))) != Ky3PatchState.Patched)
+            status.Text += "未检测到 KY3 快速模式。请勾选「允许 KY3 常规配置模式」后保存。";
     }
     private void Patch(bool restore)
     {
         string directory = DirectoryFor(ky3, FpsBackend.Ky3) ?? throw new InvalidOperationException("请先选择 KY3 目录。");
-        Save();
         string dll = Path.Combine(directory, UnlockerConfiguration.PluginName(FpsBackend.Ky3));
+        if (Ky3ReloadPatch.Inspect(dll) == Ky3PatchState.Unsupported)
+            throw new InvalidOperationException("此版 KY3 仅支持常规配置模式，未修改 DLL。");
+        Save();
         if (restore) Ky3ReloadPatch.Restore(dll); else Ky3ReloadPatch.Install(dll);
         Save(); status.Text = restore ? "原 DLL 已恢复，请重新启动游戏。" : "20 毫秒补丁已安装，原文件备份已保留。请重新启动游戏后实测。";
     }

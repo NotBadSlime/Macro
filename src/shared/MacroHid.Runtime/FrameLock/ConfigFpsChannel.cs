@@ -66,10 +66,10 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
     private FileStream? lease;
     private int original, lastWritten;
     private bool disposed;
-    private readonly Action? validateVersion;
-    internal ConfigFpsChannel(string path, FpsBackend backend, Action? validateVersion = null)
+    private readonly Action? validatePlugin;
+    internal ConfigFpsChannel(string path, FpsBackend backend, Action? validatePlugin = null)
     {
-        this.validateVersion = validateVersion;
+        this.validatePlugin = validatePlugin;
         this.path = System.IO.Path.GetFullPath(path); this.backend = backend;
         journal = JournalPath(this.path);
         if (File.Exists(journal)) throw new InvalidOperationException("此配置有未完成恢复，请先在解帧器设置中处理恢复记录。");
@@ -82,10 +82,14 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
     internal static IYsrFpsChannel Open(FpsBackend backend)
     {
         string directory = UnlockerConfiguration.Resolve(backend);
-        // Fufu uses the INI contract checked by this channel. KY3 also depends on a supported reload mode.
-        Action? validateVersion = backend == FpsBackend.Ky3 ? () => UnlockerConfiguration.ValidateKy3(directory) : null;
-        validateVersion?.Invoke();
-        return new ConfigFpsChannel(System.IO.Path.Combine(directory, UnlockerConfiguration.ConfigName(backend)), backend, validateVersion);
+        void ValidatePlugin()
+        {
+            if (!File.Exists(System.IO.Path.Combine(directory, UnlockerConfiguration.PluginName(backend))))
+                throw new InvalidOperationException($"{backend} 插件不存在或已停用，未修改配置。");
+            if (backend == FpsBackend.Ky3) UnlockerConfiguration.ValidateKy3(directory);
+        }
+        ValidatePlugin();
+        return new ConfigFpsChannel(System.IO.Path.Combine(directory, UnlockerConfiguration.ConfigName(backend)), backend, ValidatePlugin);
     }
     private FpsIni ReadIni()
     {
@@ -112,20 +116,24 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
     {
         ObjectDisposedException.ThrowIf(disposed, this);
         int target = fps == 0 ? 999 : fps; ValidateRange(target, false);
-        validateVersion?.Invoke();
+        validatePlugin?.Invoke();
         lease ??= Acquire(path);
-        Check();
+        var current = ReadIni();
+        CheckTarget(current.Target);
+        if (!current.Enabled) throw new InvalidOperationException("解帧已关闭，未修改配置。");
         if (target == lastWritten) return;
-        if (!ReadIni().Enabled) throw new InvalidOperationException("解帧已关闭，未修改配置。");
         UnlockerConfiguration.AtomicText(journal, JsonSerializer.Serialize(new FpsRecovery(path, backend, original, target, lastWritten)));
-        ReplaceTarget(path, backend, lastWritten, target);
+        ReplaceTarget(path, backend, lastWritten, target, requireEnabled: true);
         lastWritten = target;
         GameFpsDiagnostics.Log($"CONFIG WRITE backend={backend} path={path} target={target}; waiting for unlocker application");
     }
     internal void Check()
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        int current = ReadIni().Target;
+        CheckTarget(ReadIni().Target);
+    }
+    private void CheckTarget(int current)
+    {
         if (current != lastWritten)
         {
             ArchiveConflict(journal);
@@ -142,7 +150,7 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
         if (File.Exists(journal)) File.Delete(journal);
         GameFpsDiagnostics.Log($"CONFIG RESTORE backend={backend} path={path} target={fps}; waiting for unlocker application");
     }
-    internal static void ReplaceTarget(string path, FpsBackend backend, int expected, int target)
+    internal static void ReplaceTarget(string path, FpsBackend backend, int expected, int target, bool requireEnabled = false)
     {
         for (int attempt = 0; ; attempt++)
         {
@@ -152,6 +160,7 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
                 using var guard = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete);
                 byte[] before = new byte[guard.Length]; guard.ReadExactly(before);
                 var ini = new FpsIni(before, backend);
+                if (requireEnabled && !ini.Enabled) throw new InvalidOperationException("解帧已关闭，未修改配置。");
                 if (ini.Target != expected) throw new ConfigConflictException("配置目标在写入前发生变化，已取消操作。");
                 if (expected == target) return;
                 using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { file.Write(ini.WithTarget(target)); file.Flush(true); }
@@ -178,8 +187,8 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
                 if (record.Backend is not (FpsBackend.Fufu or FpsBackend.Ky3) || !System.IO.Path.IsPathFullyQualified(record.Path)
                     || !System.IO.Path.GetFileName(record.Path).Equals(UnlockerConfiguration.ConfigName(record.Backend), StringComparison.OrdinalIgnoreCase)
                     || !System.IO.Path.GetFullPath(file).Equals(JournalPath(record.Path), StringComparison.OrdinalIgnoreCase)) throw new IOException("恢复记录路径不匹配。");
-                int min = record.Backend == FpsBackend.Fufu ? 1 : 30, max = record.Backend == FpsBackend.Fufu ? 100000 : 1000;
-                if (record.Original < min || record.Original > max) throw new IOException("恢复目标无效。");
+                int max = record.Backend == FpsBackend.Fufu ? 100000 : 1000;
+                if (record.Original < 1 || record.Original > max) throw new IOException("恢复目标无效。");
                 using var held = Acquire(record.Path);
                 int current = new FpsIni(File.ReadAllBytes(record.Path), record.Backend).Target;
                 if (current == record.Original) { File.Delete(file); continue; }

@@ -118,11 +118,24 @@ internal static class UnlockerConfigTests
             File.WriteAllText(Path.Combine(another, UnlockerConfiguration.PluginName(FpsBackend.Ky3)), "fixture");
             Require(UnlockerConfiguration.FindDirectories(FpsBackend.Ky3, new[] { directory, another }).Length == 2, "multiple candidates");
             Require(UnlockerConfiguration.FindDirectories(FpsBackend.Ky3, new[] { directory, directory }).Length == 1, "deduplicate");
+            UnlockerConfiguration.AtomicText(Path.Combine(UnlockerConfiguration.Root, "settings.json"),
+                System.Text.Json.JsonSerializer.Serialize(new UnlockerSettings(directory, directory)));
+            Require(UnlockerConfiguration.Load().Ky3Directory == directory, "Studio falls back to Workbench settings");
             UnlockerConfiguration.Save(new(directory, another, true));
             Require(UnlockerConfiguration.Load() == new UnlockerSettings(directory, another, true), "local settings persistence");
-            Fails(() => UnlockerConfiguration.ValidateKy3(directory));
+            UnlockerConfiguration.ValidateKy3(directory);
+            UnlockerConfiguration.Save(new(directory, directory, false));
+            Fails(() => ConfigFpsChannel.Open(FpsBackend.Ky3).Dispose());
+            UnlockerConfiguration.Save(new(directory, directory));
+            CheckConfigPlayback(directory, ky3, FpsBackend.Ky3, "[Settings]\nenableFps=1\ntargetFps=116\nother=45\n");
+            File.WriteAllText(ky3, "[Settings]\nenableFps=1\ntargetFps=12\n");
+            using (var crashed = ConfigFpsChannel.Open(FpsBackend.Ky3)) crashed.Write(178);
+            Require(UnlockerConfiguration.RecoverPending().Count == 1
+                && UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, directory) == 12,
+                "recover KY3 original targets below 30 FPS");
             string fufuDll = Path.Combine(directory, UnlockerConfiguration.PluginName(FpsBackend.Fufu));
             File.WriteAllText(fufuDll, "first Fufu build fixture");
+            CheckConfigPlayback(directory, fufu, FpsBackend.Fufu, initial.Replace("10000", "120"));
             File.WriteAllText(fufu, initial);
             using (var owner = ConfigFpsChannel.Open(FpsBackend.Fufu))
             {
@@ -178,6 +191,36 @@ internal static class UnlockerConfigTests
             Directory.Delete(directory, true);
         }
     }
+    private static void CheckConfigPlayback(string directory, string path, FpsBackend backend, string initial)
+    {
+        File.WriteAllText(path, initial);
+        var dll = Path.Combine(directory, UnlockerConfiguration.PluginName(backend));
+        var before = File.ReadAllBytes(dll);
+        void Apply(int fps, YsrFpsAction action)
+        {
+            if (!YsrFpsSession.TryApply(new(fps, action, backend), out string? error))
+                throw new Exception($"{backend} {action}: {error}");
+        }
+        using (new PlaybackEffectScope())
+        {
+            Apply(60, YsrFpsAction.Start);
+            Require(UnlockerConfiguration.ReadConfigurationTarget(backend, directory) == 60, "apply via normal playback");
+            Apply(178, YsrFpsAction.Start);
+            Require(UnlockerConfiguration.ReadConfigurationTarget(backend, directory) == 178, "update target");
+            Apply(0, YsrFpsAction.Stop);
+            Require(File.ReadAllText(path) == initial, "explicit restore uses first target");
+            Apply(0, YsrFpsAction.Start);
+            Require(UnlockerConfiguration.ReadConfigurationTarget(backend, directory) == 999, "zero maps to unlimited");
+        }
+        Require(File.ReadAllText(path) == initial, "playback cleanup restores original config");
+        Require(File.ReadAllBytes(dll).SequenceEqual(before), "config mode never changes the plugin");
+        using var owner = ConfigFpsChannel.Open(backend);
+        File.WriteAllText(path, backend == FpsBackend.Ky3
+            ? initial.Replace("enableFps=1", "enableFps=0") : initial.Replace("Value = 1\r\n", "Value = 0\r\n"));
+        Fails(() => owner.Write(owner.Read()));
+        Fails(() => ConfigFpsChannel.Open(backend).Dispose());
+    }
+
     private static void PatchTests(string fixture, string root)
     {
         byte[] original = File.ReadAllBytes(fixture), patched = Ky3ReloadPatch.Build(original);
