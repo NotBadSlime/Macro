@@ -16,6 +16,12 @@ if (Environment.GetEnvironmentVariable("MACROHID_GIMACROS_FIXTURE") is { Length:
     return 0;
 }
 
+if (Environment.GetEnvironmentVariable("MACROHID_RENAME_UI_AUDIT") == "1")
+{
+    ListeningUiAudit.RunOnDispatcher(SubmacroRenameTests.RunAsync);
+    return 0;
+}
+
 if (Environment.GetEnvironmentVariable("MACROHID_LISTENING_UI_AUDIT") == "1")
 {
     ListeningUiAudit.Run();
@@ -59,6 +65,7 @@ if (File.Exists(nativeSource)) File.Copy(nativeSource, Path.Combine(AppContext.B
 
 var tests = new (string Name, Action Body)[]
 {
+    ("Legacy calls bind to the selected child in loops and conditions", SubmacroRenameTests.NestedCalls),
     ("Mouse pixels round-trip at negative origins and common desktop sizes", MousePrecisionTests.AbsolutePixels),
     ("Short curves sample their actual midpoint and finish on time", MousePrecisionTests.CurvedMoves),
     ("Unlocker config formatting, conflicts, leases, crash recovery and KY3 patch", UnlockerConfigTests.Run),
@@ -7463,7 +7470,8 @@ static void MacroStudioResolvesMacroCallAliasesForDisplayAndPlayback()
 
     Assert.Contains("MacroLibraryResolver.Resolve", sequenceCode);
     Assert.Contains("MacroLibraryResolver.Resolve", mainWindowCode);
-    Assert.Contains("item.MatchesReference(previous)", stepEditorCode);
+    Assert.Contains("MacroLibraryResolver.Resolve(items, previous, group)", stepEditorCode);
+    Assert.Contains("Tag = item.Id, Content = item.Name", stepEditorCode);
 }
 
 static void MacroStudioMergesConditionPanelChangesBeforePlayback()

@@ -170,16 +170,18 @@ public partial class StepEditorPanel : UserControl
         if (state is null || MacroTargetBox is null) return;
 
         var previous = selected ?? (MacroTargetBox.SelectedItem as ComboBoxItem)?.Tag?.ToString();
+        var items = state.LibraryStore.Load().Items;
+        var group = items.FirstOrDefault(item => item.Id == state.SelectedMacroId)?.GroupId;
+        var target = MacroLibraryResolver.Resolve(items, previous, group);
         MacroTargetBox.Items.Clear();
-        foreach (var item in state.LibraryStore.Load().Items.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
+        MacroTargetBox.Text = string.Empty;
+        foreach (var item in items.OrderBy(item => item.Name, StringComparer.CurrentCultureIgnoreCase))
         {
-            var comboItem = new ComboBoxItem { Tag = item.Name, Content = item.Name };
+            var comboItem = new ComboBoxItem { Tag = item.Id, Content = item.Name };
             MacroTargetBox.Items.Add(comboItem);
-            if (item.MatchesReference(previous))
-            {
-                MacroTargetBox.SelectedItem = comboItem;
-            }
+            if (item.Id == target?.Id) MacroTargetBox.SelectedItem = comboItem;
         }
+        if (target is null) MacroTargetBox.Text = previous ?? string.Empty;
     }
 
     internal void UseEmbeddedPresentation()
@@ -581,7 +583,7 @@ public partial class StepEditorPanel : UserControl
                     ReadInt(TextWhenRightBox.Text, textWhen.Region.BottomRight.X),
                     ReadInt(TextWhenBottomBox.Text, textWhen.Region.BottomRight.Y))
             },
-            MacroCallStep => new MacroCallStep(ReadSelectedMacroName()),
+            MacroCallStep => new MacroCallStep(ReadSelectedMacroReference()),
             PixelWhenStep pixel => BuildEditedPixelStep(pixel),
             _ => current
         };
@@ -1366,9 +1368,15 @@ public partial class StepEditorPanel : UserControl
         return TimeSpan.FromMinutes(total);
     }
 
-    private string ReadSelectedMacroName()
+    private string ReadSelectedMacroReference()
     {
-        return (MacroTargetBox.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? MacroTargetBox.Text.Trim();
+        var text = MacroTargetBox.Text.Trim();
+        if (MacroTargetBox.SelectedItem is ComboBoxItem { Tag: string id, Content: string name }
+            && string.Equals(name, text, StringComparison.CurrentCultureIgnoreCase)) return id;
+        if (state is null || text.Length == 0) return text;
+        var items = state.LibraryStore.Load().Items;
+        var group = items.FirstOrDefault(item => item.Id == state.SelectedMacroId)?.GroupId;
+        return MacroLibraryResolver.Resolve(items, text, group)?.Id ?? text;
     }
 
     private static string ReadComboValue(ComboBox comboBox, string fallback)

@@ -23,6 +23,20 @@ public static class MacroCallRewriter
         };
     }
 
+    // Upgrade legacy calls before entering the child, while the old name still resolves.
+    // Reuse the import traversal for loops, branches and condition actions.
+    public static MacroDocument BindNamedCalls(MacroDocument document, MacroLibraryItem child)
+    {
+        var map = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var reference in MacroCallReferenceCollector.Collect(document))
+        {
+            if (string.Equals(reference, child.Name, StringComparison.CurrentCultureIgnoreCase)
+                && !string.Equals(reference, child.Id, StringComparison.OrdinalIgnoreCase))
+                map[reference] = child.Id;
+        }
+        return RemapReferences(document, map);
+    }
+
     public static MacroDocument RewriteToLibraryNames(
         MacroDocument document,
         IEnumerable<MacroLibraryItem> items,

@@ -13,7 +13,9 @@ internal static class ListeningUiAudit
 {
     private const BindingFlags Private = BindingFlags.NonPublic | BindingFlags.Instance;
 
-    public static void Run()
+    public static void Run() => RunOnDispatcher(CheckAsync);
+
+    internal static void RunOnDispatcher(Func<Task> check)
     {
         Exception? error = null;
         var thread = new Thread(() =>
@@ -24,7 +26,7 @@ internal static class ListeningUiAudit
                     { Source = new Uri($"/MacroStudio;component/Themes/{theme}.xaml", UriKind.Relative) });
             app.Dispatcher.BeginInvoke(new Action(async () =>
             {
-                try { await CheckAsync(); }
+                try { await check(); }
                 catch (Exception ex) { error = ex; }
                 finally { app.Shutdown(); }
             }));
@@ -33,7 +35,7 @@ internal static class ListeningUiAudit
         thread.SetApartmentState(ApartmentState.STA);
         thread.Start();
         thread.Join();
-        if (error != null) throw new InvalidOperationException("Listener UI audit failed", error);
+        if (error != null) throw new InvalidOperationException("UI audit failed", error);
     }
 
     private static async Task CheckAsync()
