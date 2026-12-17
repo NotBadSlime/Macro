@@ -96,7 +96,7 @@ public sealed record MacroLibrarySnapshot(
     IReadOnlyList<MacroLibraryGroup> Groups,
     IReadOnlyList<MacroLibraryFolder> GroupFolders);
 
-public sealed class MacroLibraryStore
+public sealed partial class MacroLibraryStore
 {
     public object SyncRoot { get; } = new();
     public const string GlobalGroupId = "global";
@@ -314,6 +314,11 @@ public sealed class MacroLibraryStore
                 Kind = document.Kind,
                 UpdatedAt = DateTimeOffset.UtcNow
             };
+            if (previous.Name != updated.Name)
+            {
+                SaveRenamedMacro(index, itemIndex, updated, document);
+                return updated;
+            }
             index.Items[itemIndex] = updated;
             index.SelectedMacroId = updated.Id;
             SaveDocumentFile(updated, document with { Name = updated.Name, Kind = updated.Kind });
@@ -340,12 +345,9 @@ public sealed class MacroLibraryStore
                 Name = NormalizeName(newName),
                 UpdatedAt = DateTimeOffset.UtcNow
             };
-            index.Items[itemIndex] = updated;
-            index.SelectedMacroId = updated.Id;
-
-            var document = McrxParser.Parse(File.ReadAllText(GetMacroPath(updated)));
-            SaveDocumentFile(updated, document with { Name = updated.Name });
-            SaveIndex(index);
+            if (previous.Name == updated.Name) return previous;
+            var content = File.ReadAllText(GetMacroPath(previous));
+            SaveRenamedMacro(index, itemIndex, updated, McrxParser.Parse(content), original: content);
             return updated;
         }
     }
@@ -670,13 +672,16 @@ public sealed class MacroLibraryStore
             return empty;
         }
 
-        var index = JsonSerializer.Deserialize<MacroLibraryIndex>(File.ReadAllText(indexPath), Options)
+        var source = File.ReadAllText(indexPath);
+        var index = JsonSerializer.Deserialize<MacroLibraryIndex>(source, Options)
             ?? new MacroLibraryIndex();
         if (NormalizeIndex(index))
         {
-            File.WriteAllText(indexPath, JsonSerializer.Serialize(index, Options));
+            source = JsonSerializer.Serialize(index, Options);
+            File.WriteAllText(indexPath, source);
         }
 
+        index.SourceText = source;
         return index;
     }
 
@@ -751,6 +756,12 @@ public sealed class MacroLibraryStore
 
     private string GetMacroPath(MacroLibraryItem item)
     {
+        if (string.IsNullOrWhiteSpace(item.FileName) || Path.GetFileName(item.FileName) != item.FileName
+            || item.FileName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+            || !Path.GetExtension(item.FileName).Equals(".mcrx", StringComparison.OrdinalIgnoreCase))
+        {
+            throw new InvalidDataException("宏库中的宏文件名无效。");
+        }
         return Path.Combine(rootDirectory, item.FileName);
     }
 
@@ -988,5 +999,7 @@ public sealed class MacroLibraryStore
         public List<MacroLibraryFolder> GroupFolders { get; set; } = [];
 
         public string? SelectedMacroId { get; set; }
+
+        internal string? SourceText { get; set; }
     }
 }

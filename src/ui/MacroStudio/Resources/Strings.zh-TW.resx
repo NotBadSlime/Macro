@@ -717,7 +717,7 @@
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0}（目前，推薦）</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>此安裝缺少該版本的引擎檔案，播放會失敗，請重新安裝完整安裝包。</value></data>
   <data name="LibraryFilterAllMacros" xml:space="preserve"><value>全部</value></data>
-  <data name="PlaybackVersionNotes230" xml:space="preserve"><value>2.3.0（目前）：改善滑鼠絕對座標定位，短弧線移動增加中點取樣。</value></data>
+  <data name="PlaybackVersionNotes240" xml:space="preserve"><value>2.4.0（目前）：在巨集庫重新命名後，主巨集仍呼叫原本的子巨集。</value></data>
   <data name="LibraryPaused" xml:space="preserve"><value>已暫停</value></data>
   <data name="LibraryConflict" xml:space="preserve"><value>按鍵衝突</value></data>
   <data name="LibraryFilterListening" xml:space="preserve"><value>監聽中</value></data>

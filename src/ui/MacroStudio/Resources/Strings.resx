@@ -1017,7 +1017,7 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0} (current, recommended)</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>This installation does not include that release&apos;s engine files; playback will fail. Reinstall the full package.</value></data>
   <data name="LibraryFilterAllMacros" xml:space="preserve"><value>All</value></data>
-  <data name="PlaybackVersionNotes230" xml:space="preserve"><value>2.3.0 (current): improves absolute pointer positioning and samples the midpoint of short curved moves.</value></data>
+  <data name="PlaybackVersionNotes240" xml:space="preserve"><value>2.4.0 (current): library renames preserve submacro calls across callers.</value></data>
   <data name="LibraryPaused" xml:space="preserve"><value>Paused</value></data>
   <data name="LibraryConflict" xml:space="preserve"><value>Conflict</value></data>
   <data name="LibraryFilterListening" xml:space="preserve"><value>Listening</value></data>

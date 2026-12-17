@@ -717,7 +717,7 @@
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0}（当前，推荐）</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>此安装缺少该版本的引擎文件，播放会失败，请重新安装完整安装包。</value></data>
   <data name="LibraryFilterAllMacros" xml:space="preserve"><value>全部</value></data>
-  <data name="PlaybackVersionNotes230" xml:space="preserve"><value>2.3.0（当前）：改进鼠标绝对坐标定位，短弧线移动增加中点采样。</value></data>
+  <data name="PlaybackVersionNotes240" xml:space="preserve"><value>2.4.0（当前）：在宏库改名后，主宏仍调用原来的子宏。</value></data>
   <data name="LibraryPaused" xml:space="preserve"><value>已暂停</value></data>
   <data name="LibraryConflict" xml:space="preserve"><value>键冲突</value></data>
   <data name="LibraryFilterListening" xml:space="preserve"><value>监听中</value></data>
