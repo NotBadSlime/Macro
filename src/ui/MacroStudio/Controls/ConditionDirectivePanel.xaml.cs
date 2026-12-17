@@ -1802,7 +1802,7 @@ public partial class ConditionDirectivePanel : UserControl
             }
 
             ThenActionSequence.InsertStepsAtPath(
-                [new MacroCallStep(document.Name)],
+                [new MacroCallStep(macroId)],
                 parentPathText,
                 insertIndex);
         }

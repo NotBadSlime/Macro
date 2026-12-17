@@ -1020,6 +1020,8 @@ public partial class MainWindow : Window
             activeEditorMacroId = id;
             libraryStore.SetSelected(id);
             var document = libraryStore.ReadMacro(id);
+            // The child may have been renamed immediately before returning to this caller.
+            var snapshot = editorState.ReloadLibrary();
             SequencePanelControl.SetEditorDocument(document);
             SequencePanelControl.ClearUndoHistory();
             PlaybackPanelControl.SetPlaybackControls(document.Playback);
@@ -1027,7 +1029,7 @@ public partial class MainWindow : Window
             ConditionPanel.LoadConditions(document.EffectiveConditions);
             SequencePanelControl.SetConditionHighlights(document.EffectiveConditions, i => ConditionPanel.GetConditionColor(i));
             CheckAndWarnConflicts(document);
-            var item = libraryStore.Load().Items.FirstOrDefault(candidate => string.Equals(candidate.Id, id, StringComparison.OrdinalIgnoreCase));
+            var item = snapshot.Items.FirstOrDefault(candidate => string.Equals(candidate.Id, id, StringComparison.OrdinalIgnoreCase));
             ApplyEditLock(item?.IsLocked == true);
             SetLibraryPathForItem(item, document.Name);
             SetStatus(document.Name);
@@ -1507,7 +1509,7 @@ public partial class MainWindow : Window
 
         var snapshot = libraryStore.Load();
         var preferredGroupId = snapshot.Items.FirstOrDefault(item =>
-            string.Equals(item.Id, editorState.SelectedMacroId ?? activeEditorMacroId, StringComparison.OrdinalIgnoreCase))?.GroupId;
+            string.Equals(item.Id, activeEditorMacroId ?? editorState.SelectedMacroId, StringComparison.OrdinalIgnoreCase))?.GroupId;
         var target = MacroLibraryResolver.Resolve(snapshot.Items, reference, preferredGroupId);
         if (target is null)
         {
@@ -1515,7 +1517,7 @@ public partial class MainWindow : Window
             return;
         }
 
-        var currentId = editorState.SelectedMacroId ?? activeEditorMacroId;
+        var currentId = activeEditorMacroId ?? editorState.SelectedMacroId;
         if (currentId is not null
             && string.Equals(currentId, target.Id, StringComparison.OrdinalIgnoreCase))
         {
@@ -1523,7 +1525,9 @@ public partial class MainWindow : Window
             return;
         }
 
-        if (!TrySaveActiveEditorForNavigation(target.Id))
+        // Bind only calls that resolve to this child in the caller's group.
+        var namedTarget = MacroLibraryResolver.Resolve(snapshot.Items, target.Name, preferredGroupId);
+        if (!TrySaveActiveEditorForNavigation(target.Id, namedTarget?.Id == target.Id ? target : null))
         {
             return;
         }
@@ -1587,7 +1591,7 @@ public partial class MainWindow : Window
         RefreshMacroNavigationUi();
     }
 
-    private bool TrySaveActiveEditorForNavigation(string? nextMacroId)
+    private bool TrySaveActiveEditorForNavigation(string? nextMacroId, MacroLibraryItem? child = null)
     {
         if (activeEditorMacroId is not { } activeId
             || string.Equals(activeId, nextMacroId, StringComparison.OrdinalIgnoreCase))
@@ -1605,7 +1609,8 @@ public partial class MainWindow : Window
 
         try
         {
-            SaveCurrentRevision(activeId, GetDocumentWithPlayback());
+            var document = GetDocumentWithPlayback();
+            SaveCurrentRevision(activeId, child is null ? document : MacroCallRewriter.BindNamedCalls(document, child));
             return true;
         }
         catch (Exception ex)
@@ -1753,7 +1758,7 @@ public partial class MainWindow : Window
             }
 
             SequencePanelControl.InsertStepsAtPath(
-                [new MacroCallStep(document.Name)],
+                [new MacroCallStep(macroId)],
                 parentPathText,
                 insertIndex);
             RefreshConditionStepChoices();
