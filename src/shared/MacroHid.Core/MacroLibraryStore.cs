@@ -353,6 +353,12 @@ public sealed partial class MacroLibraryStore
                 Kind = document.Kind,
                 UpdatedAt = DateTimeOffset.UtcNow
             };
+            if (previous.Name != updated.Name)
+            {
+                var renamedText = SaveRenamedMacro(index, itemIndex, updated, document, expectedRevision);
+                savedRevision = CreateRevision(updated, renamedText);
+                return updated;
+            }
             index.Items[itemIndex] = updated;
             SetIndexSelection(index, updated.Id);
             var payload = document with { Name = updated.Name, Kind = updated.Kind };
@@ -380,13 +386,9 @@ public sealed partial class MacroLibraryStore
                 Name = NormalizeName(newName),
                 UpdatedAt = DateTimeOffset.UtcNow
             };
-            index.Items[itemIndex] = updated;
-            SetIndexSelection(index, updated.Id);
-
-            var content = shareWithFormalEdition ? ReadSharedFile(GetMacroPath(previous)) : File.ReadAllText(GetMacroPath(previous));
-            if (content is null) throw new FileNotFoundException("The selected macro file was not found.", GetMacroPath(previous));
-            var document = McrxParser.Parse(content);
-            SaveIndex(index, updated, document with { Name = updated.Name }, shareWithFormalEdition ? CreateRevision(previous, content) : null);
+            if (previous.Name == updated.Name) return previous;
+            var content = File.ReadAllText(GetMacroPath(previous));
+            SaveRenamedMacro(index, itemIndex, updated, McrxParser.Parse(content), original: content);
             return updated;
         }
     }
@@ -715,13 +717,16 @@ public sealed partial class MacroLibraryStore
             return empty;
         }
 
-        var index = JsonSerializer.Deserialize<MacroLibraryIndex>(File.ReadAllText(indexPath), Options)
+        var source = File.ReadAllText(indexPath);
+        var index = JsonSerializer.Deserialize<MacroLibraryIndex>(source, Options)
             ?? new MacroLibraryIndex();
         if (NormalizeIndex(index))
         {
-            File.WriteAllText(indexPath, JsonSerializer.Serialize(index, Options));
+            source = JsonSerializer.Serialize(index, Options);
+            File.WriteAllText(indexPath, source);
         }
 
+        index.SourceText = source;
         return index;
     }
 

@@ -18,6 +18,8 @@ if (Environment.GetEnvironmentVariable("MACROHID_GIMACROS_FIXTURE") is { Length:
 
 if (Environment.GetEnvironmentVariable("MACROHID_RENAME_UI_AUDIT") == "1")
 {
+    SubmacroRenameTests.LibraryRename();
+    SubmacroRenameTests.LibraryRenameRollback();
     ListeningUiAudit.RunOnDispatcher(SubmacroRenameTests.RunAsync);
     return 0;
 }
@@ -66,6 +68,8 @@ if (File.Exists(nativeSource)) File.Copy(nativeSource, Path.Combine(AppContext.B
 var tests = new (string Name, Action Body)[]
 {
     ("Legacy calls bind to the selected child in loops and conditions", SubmacroRenameTests.NestedCalls),
+    ("Library rename binds all affected callers across groups", SubmacroRenameTests.LibraryRename),
+    ("Library rename rolls back if the catalog is busy", SubmacroRenameTests.LibraryRenameRollback),
     ("Mouse pixels round-trip at negative origins and common desktop sizes", MousePrecisionTests.AbsolutePixels),
     ("Short curves sample their actual midpoint and finish on time", MousePrecisionTests.CurvedMoves),
     ("Unlocker config formatting, conflicts, leases, crash recovery and KY3 patch", UnlockerConfigTests.Run),
@@ -278,7 +282,7 @@ var tests = new (string Name, Action Body)[]
     ("Localization resources cover playback label in three languages", LocalizationResourcesCoverPlaybackLabelInThreeLanguages),
     ("Localization resources cover macro workbench labels in three languages", LocalizationResourcesCoverMacroWorkbenchLabelsInThreeLanguages),
     ("MacroStudio manifest requests administrator by default", MacroStudioManifestRequestsAdministratorByDefault),
-    ("MacroHID Studio release version is 2.3.0", MacroHidReleaseVersionIsTwoThreeZero),
+    ("MacroHID Studio release version is 2.4.0", MacroHidReleaseVersionIsTwoFourZero),
     ("MacroStudio uses borderless custom window chrome", MacroStudioUsesBorderlessCustomWindowChrome),
     ("MacroStudio maximized borderless window respects taskbar work area", MacroStudioMaximizedBorderlessWindowRespectsTaskbarWorkArea),
     ("Switching screens does not minimize MacroStudio to the tray", SwitchingScreensDoesNotMinimizeMacroStudioToTheTray),
@@ -1060,7 +1064,8 @@ static void PrecisionDialogOffersEveryGeneration()
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.All[0].Id);
     Assert.True(PlaybackVersions.All[0].Folder is null);
     var ids = PlaybackVersions.All.Select(v => v.Id).ToArray();
-    Assert.Equal("2.3.0,2.0.2,2.0.1,2.0.0,1.6.0,1.5.0,1.4.1,1.4.0,1.2.0", string.Join(",", ids));
+    Assert.Equal("2.4.0,2.0.2,2.0.1,2.0.0,1.6.0,1.5.0,1.4.1,1.4.0,1.2.0", string.Join(",", ids));
+    Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.3.0").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.2").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.1").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.0").Id);
@@ -4672,24 +4677,24 @@ static void MacroStudioManifestRequestsAdministratorByDefault()
     Assert.Contains("<ApplicationManifest>app.manifest</ApplicationManifest>", File.ReadAllText(projectPath));
 }
 
-static void MacroHidReleaseVersionIsTwoThreeZero()
+static void MacroHidReleaseVersionIsTwoFourZero()
 {
     var buildProps = File.ReadAllText("Directory.Build.props");
     var installer = File.ReadAllText(Path.Combine("installer", "MacroHID.iss"));
     var installerBuild = File.ReadAllText(Path.Combine("scripts", "Build-Installer.ps1"));
     var readme = File.ReadAllText("README.md");
-    var releaseNotes = File.ReadAllText(Path.Combine("docs", "releases", "2.3.0.md"));
+    var releaseNotes = File.ReadAllText(Path.Combine("docs", "releases", "2.4.0.md"));
 
-    Assert.Contains("<Version>2.3.0</Version>", buildProps);
-    Assert.Contains("<AssemblyVersion>2.3.0.0</AssemblyVersion>", buildProps);
-    Assert.Contains("<FileVersion>2.3.0.0</FileVersion>", buildProps);
-    Assert.Contains("<InformationalVersion>2.3.0</InformationalVersion>", buildProps);
+    Assert.Contains("<Version>2.4.0</Version>", buildProps);
+    Assert.Contains("<AssemblyVersion>2.4.0.0</AssemblyVersion>", buildProps);
+    Assert.Contains("<FileVersion>2.4.0.0</FileVersion>", buildProps);
+    Assert.Contains("<InformationalVersion>2.4.0</InformationalVersion>", buildProps);
     Assert.Contains("<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>", buildProps);
-    Assert.Contains("#define AppVersion \"2.3.0\"", installer);
-    Assert.Contains("[string]$Version = \"2.3.0\"", installerBuild);
-    Assert.Contains("MacroHID Studio 当前版本是 **2.3.0**", readme);
-    Assert.Contains("MacroHID Studio 2.3.0", releaseNotes);
-    Assert.Contains("<Version>2.3.0</Version>", File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "MacroStudio.csproj")));
+    Assert.Contains("#define AppVersion \"2.4.0\"", installer);
+    Assert.Contains("[string]$Version = \"2.4.0\"", installerBuild);
+    Assert.Contains("MacroHID Studio 当前版本是 **2.4.0**", readme);
+    Assert.Contains("MacroHID Studio 2.4.0", releaseNotes);
+    Assert.Contains("<Version>2.4.0</Version>", File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "MacroStudio.csproj")));
 }
 
 static void MacroStudioUsesBorderlessCustomWindowChrome()
