@@ -208,9 +208,13 @@ internal sealed class ManagedMacroControlFlowRunner
                     elapsedTicks = Math.Max(elapsedTicks, Math.Max(0, clock.GetTimestamp() - startTick));
                     break;
 
-                case YsrFpsToggleStep ysr:
+                case YsrFpsToggleStep { IsRetired: true }:
+                    // Keep old step numbers and intervals intact, without touching an FPS backend.
+                    break;
+
+                case YsrFpsToggleStep ky3:
                     WaitToCurrentTick();
-                    if (!YsrFpsSession.TryApply(ysr, out var ysrError)) throw new InvalidOperationException(ysrError);
+                    if (!GameMemoryFpsSession.TryApply(ky3, out var ky3Error)) throw new InvalidOperationException(ky3Error);
                     elapsedTicks = Math.Max(elapsedTicks, Math.Max(0, clock.GetTimestamp() - startTick));
                     break;
 

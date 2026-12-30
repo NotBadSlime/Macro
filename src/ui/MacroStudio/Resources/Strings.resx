@@ -579,8 +579,6 @@
   <data name="AddFrameLockStartHint" xml:space="preserve"><value>Limit a program to the chosen FPS</value></data>
   <data name="AddFrameLockStop" xml:space="preserve"><value>RTSS Stop frame lock</value></data>
   <data name="AddFrameLockStopHint" xml:space="preserve"><value>Restore that program's previous frame limit</value></data>
-  <data name="AddYsrFpsToggle" xml:space="preserve"><value>Toggle FPS</value></data>
-  <data name="AddYsrFpsToggleHint" xml:space="preserve"><value>Switch to set FPS and restore with another toggle</value></data>
   <data name="TemplateFrameLockStart" xml:space="preserve"><value>RTSS start frame lock</value></data>
   <data name="TemplateFrameLockStop" xml:space="preserve"><value>RTSS stop frame lock</value></data>
   <data name="FrameLockProcess" xml:space="preserve"><value>Process</value></data>
@@ -588,11 +586,7 @@
   <data name="FrameLockHint" xml:space="preserve"><value>FPS is 1 to 1000. Stop restores the previous limit. Playback end restores it too.</value></data>
   <data name="PaletteBasic" xml:space="preserve"><value>Basics</value></data>
   <data name="PaletteAdvanced" xml:space="preserve"><value>Advanced</value></data>
-  <data name="PaletteYsrUnlocker" xml:space="preserve"><value>Frame lock module</value></data>
-  <data name="AddYsrFpsStart" xml:space="preserve"><value>YSR frame lock on</value></data>
-  <data name="AddYsrFpsStop" xml:space="preserve"><value>YSR frame lock off</value></data>
-  <data name="AddYsrFpsStartHint" xml:space="preserve"><value>Target 117 FPS; editable in the card</value></data>
-  <data name="AddYsrFpsStopHint" xml:space="preserve"><value>Restore the FPS before activation</value></data>
+  <data name="PaletteFrameLock" xml:space="preserve"><value>Frame lock module</value></data>
   <data name="PaletteLoop" xml:space="preserve"><value>Loop control</value></data>
   <data name="ParallelTimeoutMs" xml:space="preserve"><value>Timeout (ms, empty waits until match or playback stops)</value></data>
   <data name="ParallelStart" xml:space="preserve"><value>Parallel</value></data>
@@ -906,10 +900,6 @@
   <data name="AddKy3FpsStop" xml:space="preserve"><value>KY3 恢复帧率</value></data>
   <data name="AddKy3FpsStartHint" xml:space="preserve"><value>修改已有 KY3 解帧器目标值</value></data>
   <data name="AddKy3FpsStopHint" xml:space="preserve"><value>恢复解帧器原目标值</value></data>
-  <data name="AddFufuFpsStart" xml:space="preserve"><value>Fufu 开启锁帧</value></data>
-  <data name="AddFufuFpsStop" xml:space="preserve"><value>Fufu 恢复帧率</value></data>
-  <data name="AddFufuFpsStartHint" xml:space="preserve"><value>进入游戏后修改 Fufu 解帧器目标值</value></data>
-  <data name="AddFufuFpsStopHint" xml:space="preserve"><value>恢复解帧器原目标值</value></data>
   <data name="OpenLogs" xml:space="preserve"><value>Open logs</value></data>
   <data name="PrecisionGeneration" xml:space="preserve">
     <value>Precision version</value>
@@ -1017,7 +1007,6 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0} (current, recommended)</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>This installation does not include that release&apos;s engine files; playback will fail. Reinstall the full package.</value></data>
   <data name="LibraryFilterAllMacros" xml:space="preserve"><value>All</value></data>
-  <data name="PlaybackVersionNotes240" xml:space="preserve"><value>2.4.0 (current): library renames preserve submacro calls across callers.</value></data>
   <data name="LibraryPaused" xml:space="preserve"><value>Paused</value></data>
   <data name="LibraryConflict" xml:space="preserve"><value>Conflict</value></data>
   <data name="LibraryFilterListening" xml:space="preserve"><value>Listening</value></data>
@@ -1056,4 +1045,9 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="GlobalCommandHint" xml:space="preserve"><value>Register MacroCtl for your Windows user. Reopen terminals after registration. The registered Studio path is shown above. Moving a portable folder requires registration again.</value></data>
   <data name="CopyExternalCommand" xml:space="preserve"><value>Copy external start command</value></data>
   <data name="ExternalCommandCopied" xml:space="preserve"><value>External start command copied (3-second delay).</value></data>
+  <data name="RetiredFufu" xml:space="preserve"><value>Fufu frame lock retired</value></data>
+  <data name="RetiredYsr" xml:space="preserve"><value>YSR frame lock retired</value></data>
+  <data name="RetiredFpsSkipped" xml:space="preserve"><value>Skipped during playback</value></data>
+  <data name="RetiredFpsReason" xml:space="preserve"><value>The previous unlock methods stopped working with Genshin Impact 7.3 and Fufu has ended. Fufu and YSR actions are skipped during playback. Use KY3 or RTSS instead.</value></data>
+  <data name="PlaybackVersionNotes241" xml:space="preserve"><value>2.4.1 (current): frame locking supports KY3 and RTSS only.</value></data>
 </root>

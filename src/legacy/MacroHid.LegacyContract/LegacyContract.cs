@@ -109,10 +109,8 @@ public static class LegacyExternalCards
     public static readonly IReadOnlyCollection<string> EffectTypes = new HashSet<string>(StringComparer.Ordinal)
     {
         "weak.net", "net.limit", "clock.shift", "frame.lock",
-        "ysr.fps.toggle", "ysr.fps.start", "ysr.fps.stop",
         "ky3.fps.toggle", "ky3.fps.start", "ky3.fps.stop",
         "memory.fps.toggle", "memory.fps.start", "memory.fps.stop",
-        "fufu.fps.toggle", "fufu.fps.start", "fufu.fps.stop",
         "window.activate",
     };
 }

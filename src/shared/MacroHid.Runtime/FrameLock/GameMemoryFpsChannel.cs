@@ -14,7 +14,7 @@ internal interface IGameFpsMemory : IDisposable
     bool IsExecutable(nint address);
 }
 
-internal sealed class GameMemoryFpsChannel : IYsrFpsChannel
+internal sealed class GameMemoryFpsChannel : IKy3FpsChannel
 {
     private readonly IGameFpsMemory memory;
     private readonly nint address;

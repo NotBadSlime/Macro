@@ -137,8 +137,6 @@ public partial class App : Application
 
     private static void RestoreUnlockerTargets()
     {
-        try { if (!FufuFpsSession.RestoreOnShutdown(out var fufuError)) AppLog.Error("FPS", "EXIT RESTORE " + fufuError); }
-        catch (Exception ex) { AppLog.Error("FPS", "EXIT RESTORE Fufu", ex); }
         try { if (!GameMemoryFpsSession.RestoreOnShutdown(out var ky3Error)) AppLog.Error("FPS", "EXIT RESTORE " + ky3Error); }
         catch (Exception ex) { AppLog.Error("FPS", "EXIT RESTORE KY3", ex); }
     }

@@ -653,12 +653,15 @@ public sealed class StepDisplayItem : INotifyPropertyChanged
                 path,
                 "▶",
                 "",
-                LocalizationService.Get(ysr.Backend == FpsBackend.Fufu ? (ysr.Action == YsrFpsAction.Stop ? "AddFufuFpsStop" : "AddFufuFpsStart") : ysr.Backend == FpsBackend.Ky3 ? (ysr.Action == YsrFpsAction.Stop ? "AddKy3FpsStop" : "AddKy3FpsStart") : (ysr.Action switch { YsrFpsAction.Start => "AddYsrFpsStart", YsrFpsAction.Stop => "AddYsrFpsStop", _ => "AddYsrFpsToggle" })),
-                ysr.Action == YsrFpsAction.Stop ? "恢复原帧率" : $"{ysr.ToggleFps} FPS",
+                ysr.IsRetired
+                    ? LocalizationService.Get(ysr.Backend == FpsBackend.Fufu ? "RetiredFufu" : "RetiredYsr")
+                    : LocalizationService.Get(ysr.Action == YsrFpsAction.Stop ? "AddKy3FpsStop" : "AddKy3FpsStart"),
+                ysr.IsRetired ? LocalizationService.Get("RetiredFpsSkipped") : ysr.Action == YsrFpsAction.Stop ? "恢复原帧率" : $"{ysr.ToggleFps} FPS",
                 OrangeBrush,
                 StepDisplayKind.Normal,
                 indent,
-                ysr.Backend == FpsBackend.Fufu ? (ysr.Action == YsrFpsAction.Stop ? MacroActionTemplateKind.FufuFpsStop : MacroActionTemplateKind.FufuFpsStart) : ysr.Backend == FpsBackend.Ky3 ? (ysr.Action == YsrFpsAction.Stop ? MacroActionTemplateKind.Ky3FpsStop : MacroActionTemplateKind.Ky3FpsStart) : (ysr.Action switch { YsrFpsAction.Start => MacroActionTemplateKind.YsrFpsStart, YsrFpsAction.Stop => MacroActionTemplateKind.YsrFpsStop, _ => MacroActionTemplateKind.YsrFpsToggle })),
+                ysr.IsRetired ? MacroActionTemplateKind.Comment :
+                    ysr.Action == YsrFpsAction.Stop ? MacroActionTemplateKind.Ky3FpsStop : MacroActionTemplateKind.Ky3FpsStart),
             _ => new StepDisplayItem(index, path, "?", "", step.GetType().Name, "", GrayBrush, StepDisplayKind.Normal, indent, MacroActionTemplateKind.Delay)
         };
     }

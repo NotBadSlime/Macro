@@ -25,31 +25,31 @@ internal static class UnlockerConfigTests
             Fails(() => _ = new FpsIni(Encoding.UTF8.GetBytes("[Settings]\ntargetFps=151\ntargetFps=60\nenableFps=1"), FpsBackend.Ky3).Target);
             Fails(() => _ = new FpsIni(Encoding.UTF8.GetBytes("[Settings]\ntargetFps=abc"), FpsBackend.Ky3).Target);
             Fails(() => _ = new FpsIni(Encoding.UTF8.GetBytes("[Other]\ntargetFps=151"), FpsBackend.Ky3).Target);
-            string fufu = Path.Combine(directory, "config.ini");
-            const string initial = "[FpsUnlock]\r\nValue = 1\r\n[TargetFps]\r\nValue = 10000\r\n[Other]\r\nValue = 7\r\n";
-            File.WriteAllText(fufu, initial, new UTF8Encoding(false));
-            using (var owner = new ConfigFpsChannel(fufu, FpsBackend.Fufu))
+            string recoveryPath = Path.Combine(directory, "dll_config.ini");
+            const string initial = "[Settings]\r\nenableFps = 1\r\ntargetFps = 240\r\n[Other]\r\nValue = 7\r\n";
+            File.WriteAllText(recoveryPath, initial, new UTF8Encoding(false));
+            using (var owner = new ConfigFpsChannel(recoveryPath, FpsBackend.Ky3))
             {
-                using var other = new ConfigFpsChannel(fufu, FpsBackend.Fufu);
+                using var other = new ConfigFpsChannel(recoveryPath, FpsBackend.Ky3);
                 owner.Write(117); owner.Write(0); Require(owner.Read() == 999, "set/update");
                 Fails(() => other.Write(60));
-                owner.Restore(10000);
+                owner.Restore(240);
             }
-            Require(File.ReadAllText(fufu) == initial, "exact restore and neighbors");
-            using (var crashed = new ConfigFpsChannel(fufu, FpsBackend.Fufu)) { crashed.Write(117); crashed.Write(60); }
+            Require(File.ReadAllText(recoveryPath) == initial, "exact restore and neighbors");
+            using (var crashed = new ConfigFpsChannel(recoveryPath, FpsBackend.Ky3)) { crashed.Write(117); crashed.Write(60); }
             Require(UnlockerConfiguration.RecoverPending().Count == 1, "recover record");
-            Require(File.ReadAllText(fufu) == initial, "crash restores initial not last update");
-            using (var owner = new ConfigFpsChannel(fufu, FpsBackend.Fufu))
+            Require(File.ReadAllText(recoveryPath) == initial, "crash restores initial not last update");
+            using (var owner = new ConfigFpsChannel(recoveryPath, FpsBackend.Ky3))
             {
                 owner.Write(117);
-                File.WriteAllText(fufu, initial.Replace("10000", "90"));
-                Fails(owner.Check); Fails(() => owner.Restore(10000));
+                File.WriteAllText(recoveryPath, initial.Replace("240", "90"));
+                Fails(owner.Check); Fails(() => owner.Restore(240));
             }
-            Require(new FpsIni(File.ReadAllBytes(fufu), FpsBackend.Fufu).Target == 90, "external target preserved");
+            Require(new FpsIni(File.ReadAllBytes(recoveryPath), FpsBackend.Ky3).Target == 90, "external target preserved");
             Require(Directory.GetFiles(UnlockerConfiguration.Root, "*.conflict-*").Length == 1, "conflict archived");
-            File.WriteAllText(fufu, initial);
-            using (var crashed = new ConfigFpsChannel(fufu, FpsBackend.Fufu)) crashed.Write(117);
-            File.WriteAllText(fufu, initial.Replace("10000", "90"));
+            File.WriteAllText(recoveryPath, initial);
+            using (var crashed = new ConfigFpsChannel(recoveryPath, FpsBackend.Ky3)) crashed.Write(117);
+            File.WriteAllText(recoveryPath, initial.Replace("240", "90"));
             Require(UnlockerConfiguration.RecoverPending().Single().Contains("保留"), "crash external conflict");
             string ky3 = Path.Combine(directory, "dll_config.ini");
             File.WriteAllText(ky3, "[Settings]\nenableFps=1\ntargetFps=151\nother=45\n");
@@ -116,43 +116,25 @@ internal static class UnlockerConfigTests
             File.WriteAllText(Path.Combine(another, UnlockerConfiguration.PluginName(FpsBackend.Ky3)), "fixture");
             Require(UnlockerConfiguration.FindDirectories(FpsBackend.Ky3, new[] { directory, another }).Length == 2, "multiple candidates");
             Require(UnlockerConfiguration.FindDirectories(FpsBackend.Ky3, new[] { directory, directory }).Length == 1, "deduplicate");
-            UnlockerConfiguration.Save(new(directory, another, true));
-            Require(UnlockerConfiguration.Load() == new UnlockerSettings(directory, another, true), "local settings persistence");
+            UnlockerConfiguration.Save(new(another, true));
+            Require(UnlockerConfiguration.Load() == new UnlockerSettings(another, true), "local settings persistence");
             UnlockerConfiguration.ValidateKy3(directory);
-            UnlockerConfiguration.Save(new(directory, directory, false));
+            UnlockerConfiguration.Save(new(directory, false));
             Fails(() => ConfigFpsChannel.Open(FpsBackend.Ky3).Dispose());
-            UnlockerConfiguration.Save(new(directory, directory));
+            UnlockerConfiguration.Save(new(directory));
             CheckConfigPlayback(directory, ky3, FpsBackend.Ky3, "[Settings]\nenableFps=1\ntargetFps=116\nother=45\n");
             File.WriteAllText(ky3, "[Settings]\nenableFps=1\ntargetFps=12\n");
             using (var crashed = ConfigFpsChannel.Open(FpsBackend.Ky3)) crashed.Write(178);
             Require(UnlockerConfiguration.RecoverPending().Count == 1
                 && UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, directory) == 12,
                 "recover KY3 original targets below 30 FPS");
-            string fufuDll = Path.Combine(directory, UnlockerConfiguration.PluginName(FpsBackend.Fufu));
-            File.WriteAllText(fufuDll, "first Fufu build fixture");
-            CheckConfigPlayback(directory, fufu, FpsBackend.Fufu, initial.Replace("10000", "120"));
-            File.WriteAllText(fufu, initial);
-            using (var owner = ConfigFpsChannel.Open(FpsBackend.Fufu))
+            Require(UnlockerConfiguration.FindDirectories(FpsBackend.Fufu, [directory]).Length == 0, "no retired plugin detection");
+            foreach (string invalid in new[] { initial.Replace("enableFps = 1", "enableFps = 0"),
+                initial.Replace("targetFps", "other"), initial.Replace("240", "1001") })
             {
-                owner.Write(178);
-                Require(owner.Read() == 178, "Fufu config can be updated without a recognized DLL hash");
-                File.WriteAllText(fufuDll, "updated Fufu build fixture");
-                owner.Write(179);
-                Require(owner.Read() == 179, "Fufu DLL updates do not disrupt config writes");
-                owner.Restore(10000);
-            }
-            Require(File.ReadAllText(fufu) == initial, "Fufu still restores the original config");
-            foreach (string invalid in new[]
-            {
-                initial.Replace("Value = 1\r\n", "Value = 0\r\n"),
-                initial.Replace("[TargetFps]", "[OtherTarget]"),
-                initial.Replace("Value = 10000", "Value = 10000\r\nValue = 178"),
-                initial.Replace("Value = 10000", "Value = 100001")
-            })
-            {
-                File.WriteAllText(fufu, invalid);
-                Fails(() => ConfigFpsChannel.Open(FpsBackend.Fufu).Dispose());
-                Require(File.ReadAllText(fufu) == invalid, "invalid Fufu config is rejected before writes");
+                File.WriteAllText(ky3, invalid);
+                Fails(() => ConfigFpsChannel.Open(FpsBackend.Ky3).Dispose());
+                Require(File.ReadAllText(ky3) == invalid, "invalid KY3 config must stay unchanged");
             }
             string? fixture = Environment.GetEnvironmentVariable("MACROHID_KY3_PATCH_FIXTURE");
             var fixtures = (Environment.GetEnvironmentVariable("MACROHID_KY3_PATCH_FIXTURES") ?? fixture ?? "")
@@ -192,7 +174,7 @@ internal static class UnlockerConfigTests
         var before = File.ReadAllBytes(dll);
         void Apply(int fps, YsrFpsAction action)
         {
-            if (!YsrFpsSession.TryApply(new(fps, action, backend), out string? error))
+            if (!GameMemoryFpsSession.TryApply(new(fps, action, backend), out string? error))
                 throw new Exception($"{backend} {action}: {error}");
         }
         using (new PlaybackEffectScope())
@@ -209,8 +191,7 @@ internal static class UnlockerConfigTests
         Require(File.ReadAllText(path) == initial, "playback cleanup restores original config");
         Require(File.ReadAllBytes(dll).SequenceEqual(before), "config mode never changes the plugin");
         using var owner = ConfigFpsChannel.Open(backend);
-        File.WriteAllText(path, backend == FpsBackend.Ky3
-            ? initial.Replace("enableFps=1", "enableFps=0") : initial.Replace("Value = 1\r\n", "Value = 0\r\n"));
+        File.WriteAllText(path, initial.Replace("enableFps=1", "enableFps=0"));
         Fails(() => owner.Write(owner.Read()));
         Fails(() => ConfigFpsChannel.Open(backend).Dispose());
     }

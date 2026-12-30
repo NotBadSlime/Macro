@@ -10,12 +10,16 @@ MacroHID 是 Windows 10/11 x64 上的本机键鼠宏工具。目的是把各大�
 
 源码一键打包：双击根目录的 `打包.cmd`，默认同时生成安装包、便携包、免安装本地运行版，安装包与便携包固定放在 `artifacts/packages`，本地运行版固定放在 `artifacts/local-run`，并更新桌面 `Start Item` 目录中的“MacroHID 本地版”快捷方式。详见 [打包说明](docs/packaging.md)。
 
-当前工作台版本是 **2.4.0**（[发布说明](docs/releases/2.4.0.md)）。安装文件在 GitHub [Releases](https://github.com/NotBadSlime/Macro/releases)：
+当前工作台版本是 **2.4.1**（[发布说明](docs/releases/2.4.1.md)）。安装文件在 GitHub [Releases](https://github.com/NotBadSlime/Macro/releases)：
 
 - `MacroHID-Setup-x64.exe`：安装包。从浏览器下载后，请先右键该文件 → 属性 → 勾选「解除锁定」→ 确定，再双击安装。若弹出「无法在临时目录中执行文件 / Error 4551」或 Windows 安全中心提示「无法确认发布者」，按 [安装说明里的解除拦截步骤](docs/installer.md#从网上下载后被拦截) 处理，或改下便携包。
 - `MacroHID-Portable-x64.zip`：解压后得到与安装版相同的 `MacroHID` 目录，双击根目录里的 `MacroStudio.cmd` 即可。zip 同样先解除锁定再解压。
 
 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64）。安装包不内置运行时。控制管理员窗口时，请以管理员身份运行 MacroStudio。
+
+### 2.4.1 锁帧功能调整
+
+锁帧仅保留 KY3 和 RTSS。自《原神》7.3 起原有解帧方式失效，芙芙也已落幕，因此不再支持芙芙和 YSR。旧动作会标记为已停用，播放时跳过。[2.4.1 说明](docs/releases/2.4.1.md)
 
 ### 2.4.0 子宏改名同步
 
@@ -52,7 +56,6 @@ MacroHID 是 Windows 10/11 x64 上的本机键鼠宏工具。目的是把各大�
 - 优化播放快照、暂停/取消、停止后的清理和后台准备；增加实际后端、回退原因与分段诊断。
 - 优化条件识别的截图缓冲、缓存、哈希与模板匹配路径，以及子宏/并行分支的工作线程管理。
 - 改善序列、条件动作、动作面板和 JSON 编辑的响应与显示，统一相关控件的缩放和提示。
-- 新增 YSR 开启与恢复帧率动作，兼容旧切换动作，详见 [YSR 使用说明](docs/ysr-frame-lock.md)。
 - 统一运行日志和一键打包，安装包、便携包与本地运行版使用固定输出位置；发行文件附带 SHA-256 校验值。
 
 完整改动、兼容性和性能测量边界见 [2.0.0 正式版说明](docs/releases/2.0.0.md)。真实输入接收仍为毫秒级，不承诺微秒级端到端或硬实时上界。

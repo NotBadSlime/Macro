@@ -26,17 +26,12 @@ public enum MacroActionTemplateKind
     ClockRestore,
     FrameLockStart,
     FrameLockStop,
-    YsrFpsToggle,
-    Parallel,
+    Parallel = 25, // Preserve persisted template IDs after retiring frame-lock actions.
     StopCurrent,
     StopIteration,
     StopAll,
-    YsrFpsStart,
-    YsrFpsStop,
-    Ky3FpsStart,
+    Ky3FpsStart = 31,
     Ky3FpsStop,
-    FufuFpsStart,
-    FufuFpsStop
 }
 
 public static class MacroActionTemplateFactory
@@ -119,13 +114,8 @@ public static class MacroActionTemplateFactory
                 TimeSpan.Zero)],
             MacroActionTemplateKind.FrameLockStart => [new FrameLockStep("YuanShen.exe", FrameLockAction.Start, 60)],
             MacroActionTemplateKind.FrameLockStop => [new FrameLockStep("YuanShen.exe", FrameLockAction.Stop, 60)],
-            MacroActionTemplateKind.FufuFpsStart => [new YsrFpsToggleStep(117, YsrFpsAction.Start, FpsBackend.Fufu)],
-            MacroActionTemplateKind.FufuFpsStop => [new YsrFpsToggleStep(117, YsrFpsAction.Stop, FpsBackend.Fufu)],
             MacroActionTemplateKind.Ky3FpsStart => [new YsrFpsToggleStep(117, YsrFpsAction.Start, FpsBackend.Ky3)],
             MacroActionTemplateKind.Ky3FpsStop => [new YsrFpsToggleStep(117, YsrFpsAction.Stop, FpsBackend.Ky3)],
-            MacroActionTemplateKind.YsrFpsToggle => [new YsrFpsToggleStep()],
-            MacroActionTemplateKind.YsrFpsStart => [new YsrFpsToggleStep(117, YsrFpsAction.Start)],
-            MacroActionTemplateKind.YsrFpsStop => [new YsrFpsToggleStep(117, YsrFpsAction.Stop)],
             MacroActionTemplateKind.Parallel => [new ParallelStep(
                 new ParallelBranchStep("分支 1", []),
                 new ParallelBranchStep("分支 2", []))],

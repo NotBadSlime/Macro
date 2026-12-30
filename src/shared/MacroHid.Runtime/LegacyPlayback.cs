@@ -50,7 +50,7 @@ public static class LegacyPlaybackRuntimes
         var missing = new SortedSet<string>(StringComparer.Ordinal);
         foreach (var document in documents)
         {
-            foreach (var type in LegacyMacroJson.StepTypes(document))
+            foreach (var type in LegacyMacroJson.StepTypes(LegacyMacroJson.ForPlayback(document, known.Contains("comment"))))
             {
                 if (type == "comment" || known.Contains(type) || external.Contains(type)) continue;
                 missing.Add(type);
@@ -63,15 +63,35 @@ public static class LegacyPlaybackRuntimes
 /// <summary>Turns a current document into .mcrx text an earlier release's parser reads.</summary>
 public static class LegacyMacroJson
 {
-    /// <summary>
-    /// The current serializer's text. Comment cards are dropped for releases that predate them (they are inert and the older
-    /// parser would reject them); everything else is left for the release to read as it did.
-    /// </summary>
-    public static string For(ILegacyRuntime runtime, MacroDocument document)
+    // Historical engines may still implement YSR and Fufu. Never send those
+    // actions to them, including in nested branches or condition callbacks.
+    public static string For(ILegacyRuntime runtime, MacroDocument document) =>
+        McrxSerializer.Serialize(ForPlayback(document, runtime.StepTypes.Contains("comment")));
+
+    internal static MacroDocument ForPlayback(MacroDocument document, bool comments)
     {
-        if (runtime.StepTypes.Contains("comment") || !StepTypes(document).Contains("comment"))
-            return McrxSerializer.Serialize(document);
-        return McrxSerializer.Serialize(document with { Steps = WithoutComments(document.Steps) });
+        IReadOnlyList<MacroStep> Filter(IReadOnlyList<MacroStep> steps) =>
+            steps.Where(step => comments || step is not (CommentStep or YsrFpsToggleStep { IsRetired: true }))
+                .Select(step => step switch
+                {
+                    YsrFpsToggleStep { IsRetired: true } => new CommentStep("Retired frame lock"),
+                    RepeatStep repeat => repeat with { Steps = Filter(repeat.Steps) },
+                    PixelWhenStep pixel => pixel with { ThenSteps = Filter(pixel.ThenSteps) },
+                    TextWhenStep text => text with { ThenSteps = Filter(text.ThenSteps) },
+                    ParallelStep parallel => parallel with
+                    {
+                        Left = parallel.Left with { Steps = Filter(parallel.Left.Steps) },
+                        Right = parallel.Right with { Steps = Filter(parallel.Right.Steps) }
+                    },
+                    ParallelBranchStep branch => branch with { Steps = Filter(branch.Steps) },
+                    _ => step
+                }).ToArray();
+
+        return document with
+        {
+            Steps = Filter(document.Steps),
+            Conditions = document.Conditions?.Select(c => c with { ThenSteps = Filter(c.ThenSteps) }).ToArray()
+        };
     }
 
     public static IReadOnlySet<string> StepTypes(MacroDocument document)
@@ -100,13 +120,6 @@ public static class LegacyMacroJson
         }
     }
 
-    private static IReadOnlyList<MacroStep> WithoutComments(IReadOnlyList<MacroStep> steps) =>
-        steps.Where(step => step is not CommentStep).Select(step => step switch
-        {
-            RepeatStep repeat => repeat with { Steps = WithoutComments(repeat.Steps) },
-            PixelWhenStep pixel => pixel with { ThenSteps = WithoutComments(pixel.ThenSteps) },
-            _ => step
-        }).ToArray();
 }
 
 /// <summary>Runs a card an earlier release does not know with the current implementation (ILegacyEffectHost).</summary>

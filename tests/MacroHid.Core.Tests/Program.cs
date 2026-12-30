@@ -93,19 +93,16 @@ var tests = new (string Name, Action Body)[]
     ("FPS errors preserve the failing operation and native error code", FpsErrorsPreserveContext),
     ("FPS process access scopes restore privileges on failure and concurrent opens", FpsProcessAccessTests.PrivilegeLifetime),
     ("Unlocker target channels preserve adjacent data and restore config", UnlockerChannels),
-    ("Fufu cards restore on playback completion", FufuCardsCleanup),
+    ("Retired frame actions stay visible and are inert across engines", RetiredFrameActions),
     ("Memory FPS cards round trip and preserve YSR defaults", Ky3CardsRoundTrip),
     ("Memory FPS session restores on completion and rejects conflicting ownership", Ky3SessionCleanup),
     ("Memory FPS uses process read/write and restores only four bytes", MemoryFpsReadWrite),
     ("Memory FPS locator validates setter/getter agreement", MemoryFpsLocator),
-    ("YSR cards default to 117 and round trip all actions", YsrCardsRoundTrip),
-    ("YSR restores the original FPS after repeated starts", YsrRestoresOriginalFps),
-    ("YSR shared memory uses byte 8 and refreshes the target", YsrSharedMemoryProtocol),
-    ("YSR playback executes cards and restores on completion", YsrPlaybackRestoresOnCompletion),
-    ("YSR missing connection reports actionable failure", YsrMissingConnectionFails),
-    ("YSR ownership isolates simultaneous macros", YsrOwnershipIsolatesMacros),
-    ("YSR restore failure retains its backup for retry", YsrRestoreFailureCanRetry),
-    ("YSR cancellation restores the FPS", YsrCancellationRestoresFps),
+    ("KY3 restores the original FPS after repeated starts", Ky3RestoresOriginalFps),
+    ("KY3 playback executes cards and restores on completion", Ky3PlaybackRestoresOnCompletion),
+    ("KY3 ownership isolates simultaneous macros", Ky3OwnershipIsolatesMacros),
+    ("KY3 restore failure retains its backup for retry", Ky3RestoreFailureCanRetry),
+    ("KY3 cancellation restores the FPS", Ky3CancellationRestoresFps),
     ("Calling a condition-only macro runs its conditions", CallingConditionOnlyMacroRunsConditions),
     ("Nested condition stop current only stops the child", NestedConditionStopCurrentOnlyStopsChild),
     ("Nested condition stop iteration propagates to the parent", NestedConditionStopIterationPropagates),
@@ -281,7 +278,7 @@ var tests = new (string Name, Action Body)[]
     ("Localization resources cover playback label in three languages", LocalizationResourcesCoverPlaybackLabelInThreeLanguages),
     ("Localization resources cover macro workbench labels in three languages", LocalizationResourcesCoverMacroWorkbenchLabelsInThreeLanguages),
     ("MacroStudio manifest requests administrator by default", MacroStudioManifestRequestsAdministratorByDefault),
-    ("MacroHID release version is 2.4.0", MacroHidReleaseVersionIsTwoFourZero),
+    ("MacroHID release version is 2.4.1", MacroHidReleaseVersionIsTwoFourOne),
     ("MacroStudio uses borderless custom window chrome", MacroStudioUsesBorderlessCustomWindowChrome),
     ("MacroStudio maximized borderless window respects taskbar work area", MacroStudioMaximizedBorderlessWindowRespectsTaskbarWorkArea),
     ("Switching screens does not minimize MacroStudio to the tray", SwitchingScreensDoesNotMinimizeMacroStudioToTheTray),
@@ -1057,9 +1054,10 @@ static void PrecisionDialogOffersEveryGeneration()
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.All[0].Id);
     Assert.True(PlaybackVersions.All[0].Folder is null);
     var ids = PlaybackVersions.All.Select(v => v.Id).ToArray();
-    Assert.Equal("2.4.0,2.0.2,2.0.1,2.0.0,1.6.0,1.5.0,1.4.1,1.4.0,1.2.0", string.Join(",", ids));
+    Assert.Equal("2.4.1,2.0.2,2.0.1,2.0.0,1.6.0,1.5.0,1.4.1,1.4.0,1.2.0", string.Join(",", ids));
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.0.4").Id); // a 2.0.4 setting means the current engine
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.0").Id);
+    Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.4.0").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.3.0").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.2").Id);
     Assert.Equal(PlaybackVersions.Current, PlaybackVersions.Resolve("2.2.1").Id);
@@ -4670,24 +4668,24 @@ static void MacroStudioManifestRequestsAdministratorByDefault()
     Assert.Contains("<ApplicationManifest>app.manifest</ApplicationManifest>", File.ReadAllText(projectPath));
 }
 
-static void MacroHidReleaseVersionIsTwoFourZero()
+static void MacroHidReleaseVersionIsTwoFourOne()
 {
     var buildProps = File.ReadAllText("Directory.Build.props");
     var installer = File.ReadAllText(Path.Combine("installer", "MacroHID.iss"));
     var installerBuild = File.ReadAllText(Path.Combine("scripts", "Build-Installer.ps1"));
     var readme = File.ReadAllText("README.md");
-    var releaseNotes = File.ReadAllText(Path.Combine("docs", "releases", "2.4.0.md"));
+    var releaseNotes = File.ReadAllText(Path.Combine("docs", "releases", "2.4.1.md"));
 
-    Assert.Contains("<Version>2.4.0</Version>", buildProps);
-    Assert.Contains("<AssemblyVersion>2.4.0.0</AssemblyVersion>", buildProps);
-    Assert.Contains("<FileVersion>2.4.0.0</FileVersion>", buildProps);
-    Assert.Contains("<InformationalVersion>2.4.0</InformationalVersion>", buildProps);
+    Assert.Contains("<Version>2.4.1</Version>", buildProps);
+    Assert.Contains("<AssemblyVersion>2.4.1.0</AssemblyVersion>", buildProps);
+    Assert.Contains("<FileVersion>2.4.1.0</FileVersion>", buildProps);
+    Assert.Contains("<InformationalVersion>2.4.1</InformationalVersion>", buildProps);
     Assert.Contains("<IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>", buildProps);
-    Assert.Contains("#define AppVersion \"2.4.0\"", installer);
-    Assert.Contains("[string]$Version = \"2.4.0\"", installerBuild);
-    Assert.Contains("当前工作台版本是 **2.4.0**", readme);
-    Assert.Contains("MacroHID 2.4.0 工作台", releaseNotes);
-    Assert.Contains("<Version>2.4.0</Version>", File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "MacroStudio.csproj")));
+    Assert.Contains("#define AppVersion \"2.4.1\"", installer);
+    Assert.Contains("[string]$Version = \"2.4.1\"", installerBuild);
+    Assert.Contains("当前工作台版本是 **2.4.1**", readme);
+    Assert.Contains("MacroHID 2.4.1 工作台", releaseNotes);
+    Assert.Contains("<Version>2.4.1</Version>", File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "MacroStudio.csproj")));
 }
 
 static void MacroStudioUsesBorderlessCustomWindowChrome()
@@ -11251,14 +11249,14 @@ static void Ky3CardsRoundTrip()
 static void Ky3SessionCleanup()
 {
     GameMemoryFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151);
+    var fake = new FakeKy3Channel(151);
     GameMemoryFpsSession.TestOpenChannel = () => fake;
     try
     {
         using (var owner = new PlaybackEffectScope())
         {
-            Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start, FpsBackend.Ky3), out _));
-            Assert.True(YsrFpsSession.TryApply(new(0, YsrFpsAction.Start, FpsBackend.Ky3), out _));
+            Assert.True(GameMemoryFpsSession.TryApply(new(117, YsrFpsAction.Start, FpsBackend.Ky3), out _));
+            Assert.True(GameMemoryFpsSession.TryApply(new(0, YsrFpsAction.Start, FpsBackend.Ky3), out _));
             using (var other = new PlaybackEffectScope())
                 Assert.False(GameMemoryFpsSession.TryStop(out _));
         }
@@ -11280,7 +11278,7 @@ static void MemoryFpsReadWrite()
         Assert.Equal(151, channel.Read());
         channel.Write(117); Assert.Equal(117, Marshal.ReadInt32(buffer, 4));
         channel.Write(0); Assert.Equal(999, channel.Read());
-        ((IYsrFpsChannel)channel).Restore(151); Assert.Equal(151, channel.Read());
+        ((IKy3FpsChannel)channel).Restore(151); Assert.Equal(151, channel.Read());
         Assert.Equal(1234, Marshal.ReadInt32(buffer, 0)); Assert.Equal(5678, Marshal.ReadInt32(buffer, 8));
         bool rejected = false;
         try { channel.Write(-1); } catch (ArgumentOutOfRangeException) { rejected = true; }
@@ -11357,127 +11355,139 @@ static void MemoryFpsLocator()
     finally { File.Delete(good); File.Delete(bad); File.Delete(duplicate); }
 }
 
-static void YsrCardsRoundTrip()
+static void RetiredFrameActions()
 {
-    var start = Assert.IsType<YsrFpsToggleStep>(MacroActionTemplateFactory.CreateStep(MacroActionTemplateKind.YsrFpsStart));
-    var stop = Assert.IsType<YsrFpsToggleStep>(MacroActionTemplateFactory.CreateStep(MacroActionTemplateKind.YsrFpsStop));
-    Assert.Equal(117, start.ToggleFps);
-    Assert.Equal(YsrFpsAction.Start, start.Action);
-    Assert.Equal(YsrFpsAction.Stop, stop.Action);
-    var doc = new MacroDocument(1, "ysr", [start, stop, new YsrFpsToggleStep(90)]);
-    var parsed = McrxParser.Parse(McrxSerializer.Serialize(doc));
-    for (var i = 0; i < 3; i++) Assert.Equal(doc.Steps[i], parsed.Steps[i]);
-}
-
-static void YsrRestoresOriginalFps()
-{
-    YsrFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151);
-    YsrFpsSession.TestOpenChannel = () => fake;
-    try
+    var palette = File.ReadAllText(Path.Combine("src", "ui", "MacroStudio", "Controls", "ActionPalettePanel.xaml"));
+    foreach (var tag in new[] { "FrameLockStart", "FrameLockStop", "Ky3FpsStart", "Ky3FpsStop" })
+        Assert.Contains($"Tag=\"{tag}\"", palette);
+    Assert.DoesNotContain("FufuFps", palette);
+    Assert.DoesNotContain("YsrFps", palette);
+    var retired = new[] { FpsBackend.Ysr, FpsBackend.Fufu }
+        .SelectMany(backend => Enum.GetValues<YsrFpsAction>().Select(action => new YsrFpsToggleStep(117, action, backend))).ToArray();
+    var ky3 = new YsrFpsToggleStep(60, YsrFpsAction.Start, FpsBackend.Ky3);
+    var doc = new MacroDocument(1, "older", [..retired, ky3, ..retired]);
+    var loaded = McrxParser.Parse(McrxSerializer.Serialize(doc));
+    Assert.True(doc.Steps.SequenceEqual(loaded.Steps));
+    foreach (var step in retired)
     {
-        Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start), out _));
-        Assert.True(YsrFpsSession.TryApply(new(90, YsrFpsAction.Start), out _));
-        Assert.Equal(90, fake.Fps);
-        Assert.True(YsrFpsSession.TryStop(out _));
-        Assert.Equal(151, fake.Fps);
-        Assert.True(fake.Disposed);
-        Assert.True(YsrFpsSession.TryStop(out _));
+        Assert.True(step.IsRetired);
+        Assert.False(GameMemoryFpsSession.TryApply(step, out _));
+        Assert.True(StepDisplayItem.FromStep(0, step).Title.Contains(LocalizationService.Get(
+            step.Backend == FpsBackend.Fufu ? "RetiredFufu" : "RetiredYsr")));
     }
-    finally { YsrFpsSession.ResetForTests(); }
-}
-
-static void YsrSharedMemoryProtocol()
-{
-    YsrFpsSession.ResetForTests();
-    var name = "MacroHID-Test-" + Guid.NewGuid();
-    using var mapping = System.IO.MemoryMappedFiles.MemoryMappedFile.CreateNew(name, 32);
-    using var view = mapping.CreateViewAccessor();
-    view.Write(0, 987654);
-    view.Write(8, 151);
-    YsrFpsSession.TestOpenChannel = () => YsrFpsSession.OpenTestMapping(name);
-    try
+    var nested = loaded with
     {
-        Assert.True(YsrFpsSession.TryReadCurrent(out var current));
-        Assert.Equal(151, current);
-        Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start), out _));
-        Assert.Equal(117, view.ReadInt32(8));
-        view.Write(8, 151);
-        Assert.True(SpinWait.SpinUntil(() => view.ReadInt32(8) == 117, 2000));
-        Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Stop), out _));
-        Assert.Equal(151, view.ReadInt32(8));
-        Assert.Equal(987654, view.ReadInt32(0));
+        Steps = [new RepeatStep(2, [new ParallelStep(new("L", [..retired, ky3]), new("R", [..retired, ky3]))])],
+        Conditions = [new ConditionalDirective("c", "c", 0, 0,
+            new PixelMatcher(ScreenRegion.FromSinglePixel(1, 1), new RgbColor(0, 0, 0), 0), [..retired, ky3])]
+    };
+    foreach (bool comments in new[] { true, false })
+    {
+        var json = McrxSerializer.Serialize(LegacyMacroJson.ForPlayback(nested, comments));
+        Assert.DoesNotContain("ysr.fps.", json);
+        Assert.DoesNotContain("fufu.fps.", json);
+        Assert.Contains("ky3.fps.start", json);
+        if (!comments) Assert.DoesNotContain("comment", json);
     }
-    finally { YsrFpsSession.ResetForTests(); }
-}
-
-static void YsrPlaybackRestoresOnCompletion()
-{
-    YsrFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151);
-    YsrFpsSession.TestOpenChannel = () => fake;
+    var fake = new FakeKy3Channel(151);
+    GameMemoryFpsSession.ResetForTests();
+    GameMemoryFpsSession.TestOpenChannel = () => fake;
     try
     {
         var executor = new MacroPlaybackExecutor(new RecordingInputSink());
-        var doc = new MacroDocument(1, "ysr", [new YsrFpsToggleStep(117, YsrFpsAction.Start)]);
+        var result = executor.RunAsync(loaded, new PlaybackExecutionOptions(PlaybackMode.FixedCount, Count: 1,
+            PixelEvaluationMode.MatchAll, NoWait: true), CancellationToken.None).GetAwaiter().GetResult();
+        Assert.False(result.Cancelled);
+        Assert.True(fake.Writes.SequenceEqual(new[] { 60, 151 }));
+    }
+    finally { GameMemoryFpsSession.ResetForTests(); }
+}
+
+static void Ky3RestoresOriginalFps()
+{
+    GameMemoryFpsSession.ResetForTests();
+    var fake = new FakeKy3Channel(151);
+    GameMemoryFpsSession.TestOpenChannel = () => fake;
+    try
+    {
+        Assert.True(GameMemoryFpsSession.TryApply(new(117, YsrFpsAction.Start, FpsBackend.Ky3), out _));
+        Assert.True(GameMemoryFpsSession.TryApply(new(90, YsrFpsAction.Start, FpsBackend.Ky3), out _));
+        Assert.Equal(90, fake.Fps);
+        Assert.True(GameMemoryFpsSession.TryStop(out _));
+        Assert.Equal(151, fake.Fps);
+        Assert.True(fake.Disposed);
+        Assert.True(GameMemoryFpsSession.TryStop(out _));
+    }
+    finally { GameMemoryFpsSession.ResetForTests(); }
+}
+
+static void Ky3PlaybackRestoresOnCompletion()
+{
+    GameMemoryFpsSession.ResetForTests();
+    var fake = new FakeKy3Channel(151);
+    GameMemoryFpsSession.TestOpenChannel = () => fake;
+    try
+    {
+        var executor = new MacroPlaybackExecutor(new RecordingInputSink());
+        var doc = new MacroDocument(1, "ky3", [new YsrFpsToggleStep(117, YsrFpsAction.Start, FpsBackend.Ky3)]);
         var result = executor.RunAsync(doc, new PlaybackExecutionOptions(PlaybackMode.FixedCount, Count: 1, PixelEvaluationMode.MatchAll, NoWait: true), CancellationToken.None).GetAwaiter().GetResult();
         Assert.False(result.Cancelled);
         Assert.Equal(151, fake.Fps);
         Assert.True(fake.Disposed);
     }
-    finally { YsrFpsSession.ResetForTests(); }
+    finally { GameMemoryFpsSession.ResetForTests(); }
 }
 
-static void YsrOwnershipIsolatesMacros()
+static void Ky3OwnershipIsolatesMacros()
 {
-    YsrFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151);
-    YsrFpsSession.TestOpenChannel = () => fake;
+    GameMemoryFpsSession.ResetForTests();
+    var fake = new FakeKy3Channel(151);
+    GameMemoryFpsSession.TestOpenChannel = () => fake;
     try
     {
         using (var outer = new PlaybackEffectScope())
         {
-            Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start), out _));
+            Assert.True(GameMemoryFpsSession.TryApply(new(117, YsrFpsAction.Start, FpsBackend.Ky3), out _));
             using (var other = new PlaybackEffectScope())
             {
-                Assert.False(YsrFpsSession.TryStop(out _));
-                Assert.False(YsrFpsSession.TryApply(new(90, YsrFpsAction.Start), out _));
+                Assert.False(GameMemoryFpsSession.TryStop(out _));
+                Assert.False(GameMemoryFpsSession.TryApply(new(90, YsrFpsAction.Start, FpsBackend.Ky3), out _));
             }
             Assert.Equal(117, fake.Fps);
         }
         Assert.Equal(151, fake.Fps);
     }
-    finally { YsrFpsSession.ResetForTests(); }
+    finally { GameMemoryFpsSession.ResetForTests(); }
 }
 
-static void YsrRestoreFailureCanRetry()
+static void Ky3RestoreFailureCanRetry()
 {
-    YsrFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151);
-    YsrFpsSession.TestOpenChannel = () => fake;
+    GameMemoryFpsSession.ResetForTests();
+    var fake = new FakeKy3Channel(151);
+    GameMemoryFpsSession.TestOpenChannel = () => fake;
     try
     {
-        Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start), out _));
+        Assert.True(GameMemoryFpsSession.TryApply(new(117, YsrFpsAction.Start, FpsBackend.Ky3), out _));
         fake.FailFps = 151;
-        Assert.False(YsrFpsSession.TryStop(out _));
+        Assert.False(GameMemoryFpsSession.TryStop(out _));
         Assert.False(fake.Disposed);
         fake.FailFps = null;
-        Assert.True(YsrFpsSession.TryStop(out _));
+        Assert.True(GameMemoryFpsSession.TryStop(out _));
         Assert.Equal(151, fake.Fps);
     }
-    finally { YsrFpsSession.ResetForTests(); }
+    finally { GameMemoryFpsSession.ResetForTests(); }
 }
 
-static void YsrCancellationRestoresFps()
+static void Ky3CancellationRestoresFps()
 {
-    YsrFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151);
-    YsrFpsSession.TestOpenChannel = () => fake;
+    GameMemoryFpsSession.ResetForTests();
+    var fake = new FakeKy3Channel(151);
+    GameMemoryFpsSession.TestOpenChannel = () => fake;
     using var cancellation = new CancellationTokenSource();
     try
     {
         var executor = new MacroPlaybackExecutor(new RecordingInputSink());
-        var doc = new MacroDocument(1, "ysr", [new YsrFpsToggleStep(117, YsrFpsAction.Start), new WaitStep(TimeSpan.FromSeconds(5))]);
+        var doc = new MacroDocument(1, "ky3", [new YsrFpsToggleStep(117, YsrFpsAction.Start, FpsBackend.Ky3), new WaitStep(TimeSpan.FromSeconds(5))]);
         var task = executor.RunAsync(doc, new PlaybackExecutionOptions(PlaybackMode.FixedCount, Count: 1, PixelEvaluationMode.MatchAll, NoWait: false), cancellation.Token);
         var started = SpinWait.SpinUntil(() => Volatile.Read(ref fake.Fps) == 117, 2000);
         cancellation.Cancel();
@@ -11486,21 +11496,7 @@ static void YsrCancellationRestoresFps()
         Assert.True(result.Cancelled);
         Assert.Equal(151, fake.Fps);
     }
-    finally { cancellation.Cancel(); YsrFpsSession.ResetForTests(); }
-}
-
-static void YsrMissingConnectionFails()
-{
-    YsrFpsSession.ResetForTests();
-    YsrFpsSession.TestOpenChannel = () => throw new FileNotFoundException();
-    try
-    {
-        Assert.False(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start), out var error));
-        Assert.Contains("先通过解帧器启动游戏", error!);
-        Assert.False(YsrFpsSession.TryApply(new(0, YsrFpsAction.Start), out _));
-        Assert.False(YsrFpsSession.TryReadCurrent(out _));
-    }
-    finally { YsrFpsSession.ResetForTests(); }
+    finally { cancellation.Cancel(); GameMemoryFpsSession.ResetForTests(); }
 }
 
 static void FrameLockBacksUpOnceUpdatesFpsAndRestoresOnStop()
@@ -11567,7 +11563,7 @@ static void Ky3FpsCardAcceptsTargetsBelowThirty()
     try
     {
         using var owner = new PlaybackEffectScope();
-        var channel = new FakeYsrChannel(60);
+        var channel = new FakeKy3Channel(60);
         GameMemoryFpsSession.TestOpenChannel = () => channel;
         foreach (var target in new[] { 29, 15, 1 })
         {
@@ -11858,35 +11854,29 @@ static void ApplicationLogsAreResilient()
 
 static void FpsErrorsPreserveContext()
 {
-    foreach (bool fufu in new[] { false, true })
+    foreach (Exception failure in new Exception[]
     {
-        foreach (Exception failure in new Exception[]
+        new UnauthorizedAccessException("无法读取 DLL 文件：example.dll"),
+        new System.ComponentModel.Win32Exception(5, "OpenProcess 被拒绝"),
+        new System.ComponentModel.Win32Exception(299, "读取内存不完整")
+    })
+    {
+        GameMemoryFpsSession.ResetForTests();
+        try
         {
-            new UnauthorizedAccessException("无法读取 DLL 文件：example.dll"),
-            new System.ComponentModel.Win32Exception(5, "OpenProcess 被拒绝"),
-            new System.ComponentModel.Win32Exception(299, "读取内存不完整")
-        })
+            using var owner = new PlaybackEffectScope();
+            GameMemoryFpsSession.TestOpenChannel = () => throw failure;
+            var step = new YsrFpsToggleStep(117, YsrFpsAction.Start, FpsBackend.Ky3);
+            string? error;
+            bool applied = GameMemoryFpsSession.TryApply(step, out error);
+            Assert.False(applied);
+            Assert.Contains(failure.Message, error!);
+            if (failure is System.ComponentModel.Win32Exception native)
+                Assert.Contains($"Windows 错误码：{native.NativeErrorCode}", error!);
+        }
+        finally
         {
             GameMemoryFpsSession.ResetForTests();
-            FufuFpsSession.ResetForTests();
-            try
-            {
-                using var owner = new PlaybackEffectScope();
-                if (fufu) FufuFpsSession.TestOpenChannel = () => throw failure;
-                else GameMemoryFpsSession.TestOpenChannel = () => throw failure;
-                var step = new YsrFpsToggleStep(117, YsrFpsAction.Start, fufu ? FpsBackend.Fufu : FpsBackend.Ky3);
-                string? error;
-                bool applied = fufu ? FufuFpsSession.TryApply(step, out error) : GameMemoryFpsSession.TryApply(step, out error);
-                Assert.False(applied);
-                Assert.Contains(failure.Message, error!);
-                if (failure is System.ComponentModel.Win32Exception native)
-                    Assert.Contains($"Windows 错误码：{native.NativeErrorCode}", error!);
-            }
-            finally
-            {
-                GameMemoryFpsSession.ResetForTests();
-                FufuFpsSession.ResetForTests();
-            }
         }
     }
 }
@@ -11900,48 +11890,15 @@ static void UnlockerChannels()
         using var memory = new WindowsGameFpsMemory(Environment.ProcessId);
         using var channel = new Ky3TargetChannel(memory, buffer + 4);
         channel.Write(117); Assert.Equal(117, channel.Read());
-        ((IYsrFpsChannel)channel).Restore(151); Assert.Equal(151, channel.Read());
-        Assert.Equal(1234, Marshal.ReadInt32(buffer, 0)); Assert.Equal(5678, Marshal.ReadInt32(buffer, 8));
-        using var fufuMemory = new WindowsGameFpsMemory(Environment.ProcessId);
-        using var fufu = new FufuMemoryTargetChannel(fufuMemory, buffer + 4);
-        fufu.Write(117); Assert.Equal(117, fufu.Read());
-        fufu.Write(0); Assert.Equal(999, fufu.Read());
-        fufu.Restore(178); Assert.Equal(178, fufu.Read());
-        fufu.Restore(10000); Assert.Equal(10000, fufu.Read());
+        ((IKy3FpsChannel)channel).Restore(151); Assert.Equal(151, channel.Read());
         Assert.Equal(1234, Marshal.ReadInt32(buffer, 0)); Assert.Equal(5678, Marshal.ReadInt32(buffer, 8));
     }
     finally { Marshal.FreeHGlobal(buffer); }
-    string file = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ini");
-    try
-    {
-        File.WriteAllText(file, "[FpsUnlock]\nValue=1\n[TargetFps]\nValue=151\n[Other]\nValue=42\n");
-        using var channel = new FufuConfigTargetChannel(file);
-        channel.Write(117); Assert.Equal(117, channel.Read());
-        ((IYsrFpsChannel)channel).Restore(151); Assert.Equal(151, channel.Read());
-        Assert.Contains("Value=42", File.ReadAllText(file));
-    }
-    finally { File.Delete(file); }
-}
-static void FufuCardsCleanup()
-{
-    var start = MacroActionTemplateFactory.CreateStep(MacroActionTemplateKind.FufuFpsStart);
-    var stop = MacroActionTemplateFactory.CreateStep(MacroActionTemplateKind.FufuFpsStop);
-    var doc = new MacroDocument(1, "fufu", [start, stop]);
-    Assert.Equal(start, McrxParser.Parse(McrxSerializer.Serialize(doc)).Steps[0]);
-    Assert.Contains("fufu.fps.start", McrxSerializer.Serialize(doc));
-    FufuFpsSession.ResetForTests();
-    var fake = new FakeYsrChannel(151); FufuFpsSession.TestOpenChannel = () => fake;
-    try
-    {
-        using (var owner = new PlaybackEffectScope())
-            Assert.True(YsrFpsSession.TryApply(new(117, YsrFpsAction.Start, FpsBackend.Fufu), out _));
-        Assert.Equal(151, fake.Read());
-    }
-    finally { FufuFpsSession.ResetForTests(); }
 }
 
-sealed class FakeYsrChannel(int fps) : IYsrFpsChannel
+sealed class FakeKy3Channel(int fps) : IKy3FpsChannel
 {
+    public readonly List<int> Writes = [];
     public int Fps = fps;
     public bool Disposed;
     public int? FailFps;
@@ -11949,6 +11906,7 @@ sealed class FakeYsrChannel(int fps) : IYsrFpsChannel
     public void Write(int value)
     {
         if (FailFps == value) throw new IOException("test write failed");
+        Writes.Add(value);
         Volatile.Write(ref Fps, value);
     }
     public void Dispose() => Disposed = true;

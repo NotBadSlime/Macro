@@ -573,8 +573,12 @@ public sealed record FrameLockStep(
 public enum YsrFpsAction { Toggle, Start, Stop }
 public enum FpsBackend { Ysr, Ky3, Fufu }
 
+// Keep the original wire model for old .mcrx files. Only KY3 is executable.
 public sealed record YsrFpsToggleStep(
-    int ToggleFps = 117, YsrFpsAction Action = YsrFpsAction.Toggle, FpsBackend Backend = FpsBackend.Ysr) : MacroStep;
+    int ToggleFps = 117, YsrFpsAction Action = YsrFpsAction.Toggle, FpsBackend Backend = FpsBackend.Ysr) : MacroStep
+{
+    public bool IsRetired => Backend != FpsBackend.Ky3;
+}
 
 public sealed record ParallelBranchStep(string Name, IReadOnlyList<MacroStep> Steps) : MacroStep;
 

@@ -283,8 +283,6 @@
   <data name="AddFrameLockStartHint" xml:space="preserve"><value>把指定程序限到设定帧数</value></data>
   <data name="AddFrameLockStop" xml:space="preserve"><value>RTSS 关闭锁帧</value></data>
   <data name="AddFrameLockStopHint" xml:space="preserve"><value>恢复这个程序原来的帧数上限</value></data>
-  <data name="AddYsrFpsToggle" xml:space="preserve"><value>YSR 切帧</value></data>
-  <data name="AddYsrFpsToggleHint" xml:space="preserve"><value>切换到设定 FPS 再按一次恢复</value></data>
   <data name="TemplateFrameLockStart" xml:space="preserve"><value>RTSS 开启锁帧</value></data>
   <data name="TemplateFrameLockStop" xml:space="preserve"><value>RTSS 关闭锁帧</value></data>
   <data name="FrameLockProcess" xml:space="preserve"><value>进程名</value></data>
@@ -292,11 +290,7 @@
   <data name="FrameLockHint" xml:space="preserve"><value>帧数 1 到 1000。关闭时恢复原来的上限。播放结束也会恢复。</value></data>
   <data name="PaletteBasic" xml:space="preserve"><value>基础功能</value></data>
   <data name="PaletteAdvanced" xml:space="preserve"><value>高级功能</value></data>
-  <data name="PaletteYsrUnlocker" xml:space="preserve"><value>锁帧模块</value></data>
-  <data name="AddYsrFpsStart" xml:space="preserve"><value>YSR 开启锁帧</value></data>
-  <data name="AddYsrFpsStop" xml:space="preserve"><value>YSR 关闭锁帧</value></data>
-  <data name="AddYsrFpsStartHint" xml:space="preserve"><value>修改已有 KY3 解帧器目标值</value></data>
-  <data name="AddYsrFpsStopHint" xml:space="preserve"><value>恢复解帧器原目标值</value></data>
+  <data name="PaletteFrameLock" xml:space="preserve"><value>锁帧模块</value></data>
   <data name="PaletteLoop" xml:space="preserve"><value>循环控制</value></data>
   <data name="ParallelTimeoutMs" xml:space="preserve"><value>超时（毫秒，留空直到成立或播放停止）</value></data>
   <data name="ParallelStart" xml:space="preserve"><value>并行</value></data>
@@ -626,10 +620,6 @@
   <data name="AddKy3FpsStop" xml:space="preserve"><value>KY3 恢复帧率</value></data>
   <data name="AddKy3FpsStartHint" xml:space="preserve"><value>修改已有 KY3 解帧器目标值</value></data>
   <data name="AddKy3FpsStopHint" xml:space="preserve"><value>恢复解帧器原目标值</value></data>
-  <data name="AddFufuFpsStart" xml:space="preserve"><value>Fufu 开启锁帧</value></data>
-  <data name="AddFufuFpsStop" xml:space="preserve"><value>Fufu 恢复帧率</value></data>
-  <data name="AddFufuFpsStartHint" xml:space="preserve"><value>进入游戏后修改 Fufu 解帧器目标值</value></data>
-  <data name="AddFufuFpsStopHint" xml:space="preserve"><value>恢复解帧器原目标值</value></data>
   <data name="OpenLogs" xml:space="preserve"><value>打开日志</value></data>
   <data name="PrecisionGeneration" xml:space="preserve"><value>精度版本</value></data>
   <data name="PrecisionGenerationLatest" xml:space="preserve"><value>最新（推荐）</value></data>
@@ -717,7 +707,6 @@
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0}（当前，推荐）</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>此安装缺少该版本的引擎文件，播放会失败，请重新安装完整安装包。</value></data>
   <data name="LibraryFilterAllMacros" xml:space="preserve"><value>全部</value></data>
-  <data name="PlaybackVersionNotes240" xml:space="preserve"><value>2.4.0（当前）：在宏库改名后，主宏仍调用原来的子宏。</value></data>
   <data name="LibraryPaused" xml:space="preserve"><value>已暂停</value></data>
   <data name="LibraryConflict" xml:space="preserve"><value>键冲突</value></data>
   <data name="LibraryFilterListening" xml:space="preserve"><value>监听中</value></data>
@@ -756,4 +745,9 @@
   <data name="GlobalCommandHint" xml:space="preserve"><value>为当前 Windows 用户注册 MacroCtl。注册后重新打开终端即可使用。上方显示关联的 Studio 路径，移动便携目录后需重新注册。</value></data>
   <data name="CopyExternalCommand" xml:space="preserve"><value>复制外部启动命令</value></data>
   <data name="ExternalCommandCopied" xml:space="preserve"><value>已复制外部启动命令（延迟 3 秒）。</value></data>
+  <data name="RetiredFufu" xml:space="preserve"><value>芙芙锁帧已停用</value></data>
+  <data name="RetiredYsr" xml:space="preserve"><value>YSR 锁帧已停用</value></data>
+  <data name="RetiredFpsSkipped" xml:space="preserve"><value>播放时跳过</value></data>
+  <data name="RetiredFpsReason" xml:space="preserve"><value>自《原神》7.3 起，原有解帧方式失效，芙芙也已落幕。芙芙和 YSR 不再支持，旧动作播放时会跳过。请改用 KY3 或 RTSS。</value></data>
+  <data name="PlaybackVersionNotes241" xml:space="preserve"><value>2.4.1（当前）：锁帧仅保留 KY3 和 RTSS。</value></data>
 </root>

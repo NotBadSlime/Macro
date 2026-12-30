@@ -578,54 +578,9 @@
         </primitives:UniformGrid>
         </controls:CollapsibleSection>
 
-        <!-- YSR 解帧分组 -->
-        <controls:CollapsibleSection x:Name="YsrUnlockerSection" Header="锁帧模块" IsExpanded="True">
-        <primitives:UniformGrid x:Name="YsrCommandGrid" Columns="1">
-            <!-- YSR 切帧按钮 -->
-            <Button x:Name="AddYsrFpsToggleButton"
-                    Tag="YsrFpsStart"
-                    Style="{StaticResource ActionPaletteCommandStyle}"
-                    Click="ActionPalette_Click"
-                    PreviewMouseLeftButtonDown="ActionPalette_PreviewMouseLeftButtonDown"
-                    PreviewMouseMove="ActionPalette_PreviewMouseMove">
-                <Grid>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="44" />
-                        <ColumnDefinition Width="*" />
-                    </Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource ActionPaletteIconBadgeStyle}" Background="{DynamicResource BadgeMint}">
-                        <TextBlock Text="&#xE7F4;"
-                                   FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol"
-                                   Foreground="{DynamicResource Accent}"
-                                   FontSize="15"
-                                   HorizontalAlignment="Center"
-                                   VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="AddYsrFpsToggleText" Text="YSR 开启锁帧" FontWeight="SemiBold" />
-                        <TextBlock x:Name="AddYsrFpsToggleHintText" Text="目标 117 FPS，可在卡片中修改" Style="{StaticResource ActionPaletteDescriptionStyle}" />
-                    </StackPanel>
-                </Grid>
-            </Button>
-
-            <!-- RTSS 锁帧 按钮 -->
-            <Button x:Name="AddYsrFpsStopButton" Tag="YsrFpsStop"
-                    Style="{StaticResource ActionPaletteCommandStyle}" Click="ActionPalette_Click"
-                    PreviewMouseLeftButtonDown="ActionPalette_PreviewMouseLeftButtonDown"
-                    PreviewMouseMove="ActionPalette_PreviewMouseMove">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="44" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource ActionPaletteIconBadgeStyle}">
-                        <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol"
-                                   Foreground="{DynamicResource Accent}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="AddYsrFpsStopText" Text="YSR 关闭锁帧" FontWeight="SemiBold" />
-                        <TextBlock x:Name="AddYsrFpsStopHintText" Text="恢复开启前的帧率" Style="{StaticResource ActionPaletteDescriptionStyle}" />
-                    </StackPanel>
-                </Grid>
-            </Button>
-
+        <!-- KY3 / RTSS -->
+        <controls:CollapsibleSection x:Name="FrameLockSection" Header="锁帧模块" IsExpanded="True">
+        <primitives:UniformGrid x:Name="FrameLockCommandGrid" Columns="1">
             <Button x:Name="AddKy3FpsStartButton" Tag="Ky3FpsStart"
                     Style="{StaticResource ActionPaletteCommandStyle}" Click="ActionPalette_Click"
                     PreviewMouseLeftButtonDown="ActionPalette_PreviewMouseLeftButtonDown"
@@ -659,40 +614,6 @@
                     </StackPanel>
                 </Grid>
             </Button>
-            <Button x:Name="AddFufuFpsStartButton" Tag="FufuFpsStart"
-                    Style="{StaticResource ActionPaletteCommandStyle}" Click="ActionPalette_Click"
-                    PreviewMouseLeftButtonDown="ActionPalette_PreviewMouseLeftButtonDown"
-                    PreviewMouseMove="ActionPalette_PreviewMouseMove">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="44" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource ActionPaletteIconBadgeStyle}">
-                        <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol"
-                                   Foreground="{DynamicResource Accent}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="AddFufuFpsStartText" Text="Fufu 开启锁帧" FontWeight="SemiBold" />
-                        <TextBlock x:Name="AddFufuFpsStartHintText" Text="目标 117 FPS，可在卡片中修改" Style="{StaticResource ActionPaletteDescriptionStyle}" />
-                    </StackPanel>
-                </Grid>
-            </Button>
-
-            <Button x:Name="AddFufuFpsStopButton" Tag="FufuFpsStop"
-                    Style="{StaticResource ActionPaletteCommandStyle}" Click="ActionPalette_Click"
-                    PreviewMouseLeftButtonDown="ActionPalette_PreviewMouseLeftButtonDown"
-                    PreviewMouseMove="ActionPalette_PreviewMouseMove">
-                <Grid>
-                    <Grid.ColumnDefinitions><ColumnDefinition Width="44" /><ColumnDefinition Width="*" /></Grid.ColumnDefinitions>
-                    <Border Style="{StaticResource ActionPaletteIconBadgeStyle}">
-                        <TextBlock Text="&#xE711;" FontFamily="Segoe Fluent Icons, Segoe MDL2 Assets, Segoe UI Symbol"
-                                   Foreground="{DynamicResource Accent}" FontSize="15" HorizontalAlignment="Center" VerticalAlignment="Center" />
-                    </Border>
-                    <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                        <TextBlock x:Name="AddFufuFpsStopText" Text="Fufu 恢复帧率" FontWeight="SemiBold" />
-                        <TextBlock x:Name="AddFufuFpsStopHintText" Text="恢复开启前的帧率" Style="{StaticResource ActionPaletteDescriptionStyle}" />
-                    </StackPanel>
-                </Grid>
-            </Button>
-
             <Button x:Name="AddFrameLockStartButton"
                     Tag="FrameLockStart"
                     Style="{StaticResource ActionPaletteCommandStyle}"
