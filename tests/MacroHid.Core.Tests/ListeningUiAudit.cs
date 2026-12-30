@@ -122,7 +122,7 @@ internal static class ListeningUiAudit
         var sequence = main.SequencePanelControl;
         var palette = main.ActionPalette;
         var before = sequence.GetCurrentDocument().Steps.Count;
-        var buttons = new[] { palette.BasicCommandGrid, palette.AdvancedCommandGrid, palette.YsrCommandGrid, palette.LoopCommandGrid }
+        var buttons = new[] { palette.BasicCommandGrid, palette.AdvancedCommandGrid, palette.FrameLockCommandGrid, palette.LoopCommandGrid }
             .SelectMany(grid => grid.Children.OfType<ButtonBase>())
             .Where(button => button.Visibility == Visibility.Visible && button.IsEnabled).ToArray();
         if (buttons.Length < 20) throw new InvalidOperationException("Missing action sections");

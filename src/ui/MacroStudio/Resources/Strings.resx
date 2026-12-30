@@ -584,8 +584,6 @@
   <data name="AddFrameLockStartHint" xml:space="preserve"><value>Limit a program to the chosen FPS</value></data>
   <data name="AddFrameLockStop" xml:space="preserve"><value>RTSS Stop frame lock</value></data>
   <data name="AddFrameLockStopHint" xml:space="preserve"><value>Restore that program's previous frame limit</value></data>
-  <data name="AddYsrFpsToggle" xml:space="preserve"><value>Toggle FPS</value></data>
-  <data name="AddYsrFpsToggleHint" xml:space="preserve"><value>Switch to set FPS and restore with another toggle</value></data>
   <data name="TemplateFrameLockStart" xml:space="preserve"><value>RTSS start frame lock</value></data>
   <data name="TemplateFrameLockStop" xml:space="preserve"><value>RTSS stop frame lock</value></data>
   <data name="FrameLockProcess" xml:space="preserve"><value>Process</value></data>
@@ -593,11 +591,7 @@
   <data name="FrameLockHint" xml:space="preserve"><value>FPS is 1 to 1000. Stop restores the previous limit. Playback end restores it too.</value></data>
   <data name="PaletteBasic" xml:space="preserve"><value>Basics</value></data>
   <data name="PaletteAdvanced" xml:space="preserve"><value>Advanced</value></data>
-  <data name="PaletteYsrUnlocker" xml:space="preserve"><value>Frame lock module</value></data>
-  <data name="AddYsrFpsStart" xml:space="preserve"><value>YSR frame lock on</value></data>
-  <data name="AddYsrFpsStop" xml:space="preserve"><value>YSR frame lock off</value></data>
-  <data name="AddYsrFpsStartHint" xml:space="preserve"><value>Target 117 FPS; editable in the card</value></data>
-  <data name="AddYsrFpsStopHint" xml:space="preserve"><value>Restore the FPS before activation</value></data>
+  <data name="PaletteFrameLock" xml:space="preserve"><value>Frame lock module</value></data>
   <data name="PaletteLoop" xml:space="preserve"><value>Loop control</value></data>
   <data name="ParallelTimeoutMs" xml:space="preserve"><value>Timeout (ms, empty waits until match or playback stops)</value></data>
   <data name="ParallelStart" xml:space="preserve"><value>Parallel</value></data>
@@ -946,10 +940,6 @@
   <data name="AddKy3FpsStop" xml:space="preserve"><value>KY3 Restore Frame Rate</value></data>
   <data name="AddKy3FpsStartHint" xml:space="preserve"><value>Set the target FPS in the existing KY3 unlocker</value></data>
   <data name="AddKy3FpsStopHint" xml:space="preserve"><value>Restore the unlocker's previous target FPS</value></data>
-  <data name="AddFufuFpsStart" xml:space="preserve"><value>Fufu Start Frame Lock</value></data>
-  <data name="AddFufuFpsStop" xml:space="preserve"><value>Fufu Restore Frame Rate</value></data>
-  <data name="AddFufuFpsStartHint" xml:space="preserve"><value>Set the target FPS in Fufu after entering the game</value></data>
-  <data name="AddFufuFpsStopHint" xml:space="preserve"><value>Restore the unlocker's previous target FPS</value></data>
   <data name="OpenLogs" xml:space="preserve"><value>Open logs</value></data>
   <data name="PrecisionGeneration" xml:space="preserve">
     <value>Precision version</value>
@@ -1056,7 +1046,6 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="PlaybackVersionHelp" xml:space="preserve"><value>The selected version controls keystrokes, playback timing, and when conditions are checked. OCR text conditions always use the current version for recognition and matching. The current version also handles later effect cards, core testing, and the latency check.</value></data>
   <data name="PlaybackVersionCurrent" xml:space="preserve"><value>{0} (current, recommended)</value></data>
   <data name="PlaybackVersionMissing" xml:space="preserve"><value>This installation does not include that release&apos;s engine files; playback will fail. Reinstall the full package.</value></data>
-  <data name="PlaybackVersionNotes240" xml:space="preserve"><value>2.4.0 (current): library renames preserve submacro calls across callers.</value></data>
   <data name="PlaybackVersionNotes203" xml:space="preserve"><value>2.0.4 (current): new version switcher; parallel card removed, one macro runs at a time; engine as in 2.0.3: cold first hotkey from about 2 ms down to a quarter of a millisecond; key holds counted from the start of SendInput; SendInput cost compensation; optional hotkey start alignment and Raw Input hotkeys; core selection avoids interrupt-heavy cores; system latency check.</value></data>
   <data name="PlaybackVersionNotes202" xml:space="preserve"><value>2.0.2: the trailing wait of a loop is no longer dropped (the period equals the written total); the default hold delays only that release instead of the whole timeline; fixed basic-control settings not applying after OK.</value></data>
   <data name="PlaybackVersionNotes201" xml:space="preserve"><value>2.0.1 (test build): hotkey entry and start-up warm-up — the playback path is warmed at start-up and the timer resolution is kept up while a precise hotkey waits; diagnostics. The playback timeline is the same as 2.0.0.</value></data>
@@ -1116,4 +1105,9 @@ Stalls &gt; 50 µs: {3}, &gt; 200 µs: {4}
   <data name="LibraryListeningPaused" xml:space="preserve"><value>Listening is paused. Resume from the top bar.</value></data>
   <data name="MouseTrajectorySummary" xml:space="preserve"><value>{0} moves · {1} ms</value></data>
   <data name="LibraryConditionsShort" xml:space="preserve"><value>Rules</value></data>
+  <data name="RetiredFufu" xml:space="preserve"><value>Fufu frame lock retired</value></data>
+  <data name="RetiredYsr" xml:space="preserve"><value>YSR frame lock retired</value></data>
+  <data name="RetiredFpsSkipped" xml:space="preserve"><value>Skipped during playback</value></data>
+  <data name="RetiredFpsReason" xml:space="preserve"><value>The previous unlock methods stopped working with Genshin Impact 7.3 and Fufu has ended. Fufu and YSR actions are skipped during playback. Use KY3 or RTSS instead.</value></data>
+  <data name="PlaybackVersionNotes241" xml:space="preserve"><value>2.4.1 (current): frame locking supports KY3 and RTSS only.</value></data>
 </root>

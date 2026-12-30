@@ -10,18 +10,17 @@ namespace MacroStudio.Controls;
 
 public sealed class UnlockerSettingsWindow : Window
 {
-    private readonly TextBox fufu = new(), ky3 = new();
+    private readonly TextBox ky3 = new();
     private readonly CheckBox slow = new() { Content = "允许 KY3 常规配置模式（推荐，新版无需补丁；取消勾选则仅接受已验证的快速模式）" };
     private readonly TextBlock status = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 12, 0, 0) };
     public UnlockerSettingsWindow()
     {
-        Title = "解帧器设置"; Width = 730; Height = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        Title = "KY3 解帧器设置"; Width = 730; Height = 540; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "PageBackground");
         SetResourceReference(ForegroundProperty, "PrimaryText");
-        var saved = UnlockerConfiguration.Load(); fufu.Text = saved.FufuDirectory ?? ""; ky3.Text = saved.Ky3Directory ?? ""; slow.IsChecked = saved.AllowSlowKy3;
+        var saved = UnlockerConfiguration.Load(); ky3.Text = saved.Ky3Directory ?? ""; slow.IsChecked = saved.AllowSlowKy3;
         var panel = new StackPanel { Margin = new Thickness(20) };
         panel.Children.Add(new TextBlock { Text = "选择启动器或插件所在文件夹。设置仅保存在本机，不随宏文件传播。", TextWrapping = TextWrapping.Wrap });
-        AddDirectory(panel, "Fufu 插件目录", fufu, FpsBackend.Fufu);
         AddDirectory(panel, "KY3 插件目录", ky3, FpsBackend.Ky3);
         panel.Children.Add(slow);
         var buttons = new WrapPanel { Margin = new Thickness(0, 12, 0, 0) };
@@ -31,7 +30,9 @@ public sealed class UnlockerSettingsWindow : Window
         Button(buttons, "处理异常退出恢复记录", Recover);
         panel.Children.Add(buttons);
         panel.Children.Add(new TextBlock { Margin = new Thickness(0, 12, 0, 0), TextWrapping = TextWrapping.Wrap,
-            Text = "芙芙和 KY3 的锁帧、恢复只修改配置中的目标帧率，不修改 DLL。播放结束会自动恢复首次锁帧前的目标值。\n实际生效时间取决于插件重载配置的频率，过快切换可能被合并。\n补丁按钮仅用于已适配的旧版 KY3，操作前需退出游戏。" });
+            Text = "KY3 的锁帧、恢复只修改配置中的目标帧率，不修改 DLL。播放结束会自动恢复首次锁帧前的目标值。\n实际生效时间取决于插件重载配置的频率，过快切换可能被合并。\n补丁按钮仅用于已适配的旧版 KY3，操作前需退出游戏。" });
+        panel.Children.Add(new TextBlock { Margin = new Thickness(0, 12, 0, 0),
+            Text = LocalizationService.Get("RetiredFpsReason"), TextWrapping = TextWrapping.Wrap });
         panel.Children.Add(status); Content = new ScrollViewer { Content = panel, VerticalScrollBarVisibility = ScrollBarVisibility.Auto };
     }
     private void AddDirectory(Panel parent, string label, TextBox box, FpsBackend backend)
@@ -70,14 +71,10 @@ public sealed class UnlockerSettingsWindow : Window
     }
     private void Save()
     {
-        string? fufuDirectory = DirectoryFor(fufu, FpsBackend.Fufu), ky3Directory = DirectoryFor(ky3, FpsBackend.Ky3);
-        var targets = new List<string>();
-        if (fufuDirectory is not null)
-            targets.Add($"芙芙 {UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Fufu, fufuDirectory)} FPS");
-        if (ky3Directory is not null)
-            targets.Add($"KY3 {UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, ky3Directory)} FPS");
-        UnlockerConfiguration.Save(new(fufuDirectory, ky3Directory, slow.IsChecked == true));
-        status.Text = targets.Count == 0 ? "设置已保存。" : $"已保存配置目标：{string.Join("，", targets)}。";
+        string? ky3Directory = DirectoryFor(ky3, FpsBackend.Ky3);
+        int? target = ky3Directory is null ? null : UnlockerConfiguration.ReadConfigurationTarget(FpsBackend.Ky3, ky3Directory);
+        UnlockerConfiguration.Save(new(ky3Directory, slow.IsChecked == true));
+        status.Text = target is null ? "设置已保存。" : $"已保存配置目标：KY3 {target} FPS。";
         if (ky3Directory is not null && slow.IsChecked != true
             && Ky3ReloadPatch.Inspect(Path.Combine(ky3Directory, UnlockerConfiguration.PluginName(FpsBackend.Ky3))) != Ky3PatchState.Patched)
             status.Text += "未检测到 KY3 快速模式。请勾选「允许 KY3 常规配置模式」后保存。";

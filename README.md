@@ -12,12 +12,16 @@ Studio 和正式版读取并保存同一套宏库 `%APPDATA%\MacroHID\MacroLibra
 
 双击根目录的 `打包.cmd` 可同时生成安装包、便携包和本地运行版。安装包与便携包位于 `artifacts/packages-ui`，本地运行版位于 `artifacts/local-run-ui`。脚本会更新桌面 `Start Item` 目录中的「MacroHID Studio」快捷方式。 [打包说明](docs/packaging.md)
 
-MacroHID Studio 当前版本是 **2.4.0**。 [GitHub Releases](https://github.com/NotBadSlime/Macro/releases)
+MacroHID Studio 当前版本是 **2.4.1**。 [GitHub Releases](https://github.com/NotBadSlime/Macro/releases)
 
 - `MacroHID-Studio-Setup-x64.exe` 为安装包。如果 Windows 在安装时拦截文件，可按对应步骤处理。 [安装说明](docs/installer.md#从网上下载后被拦截)
 - `MacroHID-Studio-Portable-x64.zip` 为便携包。解压后运行 `MacroHID-Studio` 目录内的 `MacroStudio.cmd`。
 
 需要先安装 [.NET 8 Desktop Runtime](https://dotnet.microsoft.com/download/dotnet/8.0)（x64）。安装包不内置运行时。控制管理员窗口时，请以管理员身份运行 MacroStudio。
+
+### 2.4.1 锁帧功能调整
+
+锁帧仅保留 KY3 和 RTSS。自《原神》7.3 起原有解帧方式失效，芙芙也已落幕，因此不再支持芙芙和 YSR。旧动作会标记为已停用，播放时跳过。[2.4.1 说明](docs/releases/2.4.1.md)
 
 ### 2.4.0 子宏改名同步
 
@@ -51,7 +55,6 @@ MacroHID Studio 当前版本是 **2.4.0**。 [GitHub Releases](https://github.co
 - 优化播放快照、暂停/取消、停止后的清理和后台准备；增加实际后端、回退原因与分段诊断。
 - 优化条件识别的截图缓冲、缓存、哈希与模板匹配路径，以及子宏/并行分支的工作线程管理。
 - 改善序列、条件动作、动作面板和 JSON 编辑的响应与显示，统一相关控件的缩放和提示。
-- 新增 YSR 开启与恢复帧率动作，兼容旧切换动作，详见 [YSR 使用说明](docs/ysr-frame-lock.md)。
 - 统一运行日志和一键打包，安装包、便携包与本地运行版使用固定输出位置；发行文件附带 SHA-256 校验值。
 
 完整改动、兼容性和性能测量边界见 [2.0.0 正式版说明](docs/releases/2.0.0.md)。真实输入接收仍为毫秒级，不承诺微秒级端到端或硬实时上界。

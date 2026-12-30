@@ -15,10 +15,9 @@ internal sealed class FpsIni
     private readonly Encoding encoding;
     private readonly byte[] prefix;
     private readonly string text;
-    private readonly FpsBackend backend;
     internal FpsIni(byte[] bytes, FpsBackend backend)
     {
-        this.backend = backend;
+        if (backend != FpsBackend.Ky3) throw new NotSupportedException("Only KY3 configuration is supported.");
         int skip = 0;
         encoding = Encoding.Latin1; // Lossless for ASCII keys in UTF-8 and legacy code-page files.
         if (bytes.AsSpan().StartsWith(new byte[] { 0xff, 0xfe })) { encoding = Encoding.Unicode; skip = 2; }
@@ -48,17 +47,17 @@ internal sealed class FpsIni
         if (matches.Count != 1) throw new InvalidOperationException($"配置 [{section}] {key} 缺失或重复，未修改文件。");
         return matches[0];
     }
-    internal int Target => backend == FpsBackend.Fufu ? Field("TargetFps", "Value").Value : Field("Settings", "targetFps").Value;
-    internal bool Enabled => (backend == FpsBackend.Fufu ? Field("FpsUnlock", "Value").Value : Field("Settings", "enableFps").Value) != 0;
+    internal int Target => Field("Settings", "targetFps").Value;
+    internal bool Enabled => Field("Settings", "enableFps").Value != 0;
     internal byte[] WithTarget(int target)
     {
-        var field = backend == FpsBackend.Fufu ? Field("TargetFps", "Value") : Field("Settings", "targetFps");
+        var field = Field("Settings", "targetFps");
         string updated = text[..field.Offset] + target.ToString(CultureInfo.InvariantCulture) + text[(field.Offset + field.Length)..];
         return prefix.Concat(encoding.GetBytes(updated)).ToArray();
     }
 }
 
-internal sealed class ConfigFpsChannel : IYsrFpsChannel
+internal sealed class ConfigFpsChannel : IKy3FpsChannel
 {
     private readonly string path;
     private readonly FpsBackend backend;
@@ -76,17 +75,18 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
         var ini = ReadIni();
         if (!ini.Enabled) throw new InvalidOperationException($"请先在 {backend} 中启用解帧。");
         original = lastWritten = ini.Target;
-        ValidateRange(original, true);
+        ValidateRange(original);
         GameFpsDiagnostics.Log($"CONFIG OPEN backend={backend} path={this.path} original={original}; configuration target only");
     }
-    internal static IYsrFpsChannel Open(FpsBackend backend)
+    internal static IKy3FpsChannel Open(FpsBackend backend)
     {
+        if (backend != FpsBackend.Ky3) throw new NotSupportedException("Only KY3 configuration is supported.");
         string directory = UnlockerConfiguration.Resolve(backend);
         void ValidatePlugin()
         {
             if (!File.Exists(System.IO.Path.Combine(directory, UnlockerConfiguration.PluginName(backend))))
                 throw new InvalidOperationException($"{backend} 插件不存在或已停用，未修改配置。");
-            if (backend == FpsBackend.Ky3) UnlockerConfiguration.ValidateKy3(directory);
+            UnlockerConfiguration.ValidateKy3(directory);
         }
         ValidatePlugin();
         return new ConfigFpsChannel(System.IO.Path.Combine(directory, UnlockerConfiguration.ConfigName(backend)), backend, ValidatePlugin);
@@ -105,17 +105,17 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
         try { return new FileStream(System.IO.Path.Combine(UnlockerConfiguration.Root, Key(path) + ".lock"), FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None); }
         catch (IOException ex) { throw new InvalidOperationException("另一个 Macro 实例正在控制此解帧器配置。", ex); }
     }
-    private void ValidateRange(int fps, bool restore)
+    private void ValidateRange(int fps)
     {
         const int min = 1;
-        int max = restore && backend == FpsBackend.Fufu ? 100000 : 1000;
+        const int max = 1000;
         if (fps < min || fps > max) throw new InvalidOperationException($"{backend} 目标帧率必须为 {min}–{max}，或 0（999 FPS）。");
     }
     public int Read() { ObjectDisposedException.ThrowIf(disposed, this); return ReadIni().Target; }
     public void Write(int fps)
     {
         ObjectDisposedException.ThrowIf(disposed, this);
-        int target = fps == 0 ? 999 : fps; ValidateRange(target, false);
+        int target = fps == 0 ? 999 : fps; ValidateRange(target);
         validatePlugin?.Invoke();
         lease ??= Acquire(path);
         var current = ReadIni();
@@ -142,7 +142,7 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
     }
     public void Restore(int fps)
     {
-        ObjectDisposedException.ThrowIf(disposed, this); ValidateRange(fps, true);
+        ObjectDisposedException.ThrowIf(disposed, this); ValidateRange(fps);
         if (lease is null) return;
         Check();
         ReplaceTarget(path, backend, lastWritten, fps);
@@ -184,10 +184,12 @@ internal sealed class ConfigFpsChannel : IYsrFpsChannel
             try
             {
                 var record = JsonSerializer.Deserialize<FpsRecovery>(File.ReadAllText(file)) ?? throw new IOException("恢复记录为空。");
-                if (record.Backend is not (FpsBackend.Fufu or FpsBackend.Ky3) || !System.IO.Path.IsPathFullyQualified(record.Path)
+                // Leave journals for retired backends untouched for the previous version.
+                if (record.Backend != FpsBackend.Ky3) continue;
+                if (!System.IO.Path.IsPathFullyQualified(record.Path)
                     || !System.IO.Path.GetFileName(record.Path).Equals(UnlockerConfiguration.ConfigName(record.Backend), StringComparison.OrdinalIgnoreCase)
                     || !System.IO.Path.GetFullPath(file).Equals(JournalPath(record.Path), StringComparison.OrdinalIgnoreCase)) throw new IOException("恢复记录路径不匹配。");
-                int max = record.Backend == FpsBackend.Fufu ? 100000 : 1000;
+                const int max = 1000;
                 if (record.Original < 1 || record.Original > max) throw new IOException("恢复目标无效。");
                 using var held = Acquire(record.Path);
                 int current = new FpsIni(File.ReadAllBytes(record.Path), record.Backend).Target;

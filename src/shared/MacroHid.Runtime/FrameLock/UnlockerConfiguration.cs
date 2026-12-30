@@ -7,7 +7,7 @@ using Microsoft.Win32.SafeHandles;
 
 namespace MacroHid.Runtime;
 
-public sealed record UnlockerSettings(string? FufuDirectory = null, string? Ky3Directory = null, bool AllowSlowKy3 = true);
+public sealed record UnlockerSettings(string? Ky3Directory = null, bool AllowSlowKy3 = true);
 
 public static class UnlockerConfiguration
 {
@@ -43,38 +43,39 @@ public static class UnlockerConfiguration
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
-    public static string PluginName(FpsBackend backend) => backend == FpsBackend.Fufu ? "FufuLauncher.UnlockerIsland.dll" : "Ky3-luancher-Plugin.dll";
-    public static string ConfigName(FpsBackend backend) => backend == FpsBackend.Fufu ? "config.ini" : "dll_config.ini";
+    public static string PluginName(FpsBackend backend) => backend == FpsBackend.Ky3
+        ? "Ky3-luancher-Plugin.dll" : throw new NotSupportedException("Only KY3 uses unlocker configuration.");
+    public static string ConfigName(FpsBackend backend) => backend == FpsBackend.Ky3
+        ? "dll_config.ini" : throw new NotSupportedException("Only KY3 uses unlocker configuration.");
     public static string[] FindDirectories(FpsBackend backend, IEnumerable<string> locations)
     {
+        if (backend != FpsBackend.Ky3) return [];
         var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (string location in locations)
         {
             string directory = File.Exists(location) ? Path.GetDirectoryName(Path.GetFullPath(location))! : Path.GetFullPath(location);
-            foreach (string candidate in backend == FpsBackend.Fufu
-                ? new[] { directory, Path.Combine(directory, "FuFuPlugin"), Path.Combine(directory, "Plugins", "FuFuPlugin"),
-                    Path.Combine(directory, "FufuLauncher.UnlockerIsland"), Path.Combine(directory, "Plugins", "FufuLauncher.UnlockerIsland") } : new[] { directory })
-                if (File.Exists(Path.Combine(candidate, PluginName(backend))) && File.Exists(Path.Combine(candidate, ConfigName(backend)))) result.Add(candidate);
+            if (File.Exists(Path.Combine(directory, PluginName(backend))) && File.Exists(Path.Combine(directory, ConfigName(backend))))
+                result.Add(directory);
         }
         return result.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
     }
     public static string[] DetectDirectories(FpsBackend backend)
     {
+        if (backend != FpsBackend.Ky3) return [];
         var locations = new List<string>();
-        foreach (string name in backend == FpsBackend.Fufu ? new[] { "FufuLauncher", "Launcher_2" } : new[] { "ky3launcher" })
-            foreach (var process in Process.GetProcessesByName(name))
-                using (process)
-                using (var handle = OpenProcess(0x1000, false, process.Id))
-                {
-                    var buffer = new StringBuilder(32768); int size = buffer.Capacity;
-                    if (!handle.IsInvalid && QueryFullProcessImageName(handle, 0, buffer, ref size)) locations.Add(buffer.ToString());
-                }
+        foreach (var process in Process.GetProcessesByName("ky3launcher"))
+            using (process)
+            using (var handle = OpenProcess(0x1000, false, process.Id))
+            {
+                var buffer = new StringBuilder(32768); int size = buffer.Capacity;
+                if (!handle.IsInvalid && QueryFullProcessImageName(handle, 0, buffer, ref size)) locations.Add(buffer.ToString());
+            }
         return FindDirectories(backend, locations);
     }
     internal static string Resolve(FpsBackend backend)
     {
         var settings = Load();
-        string? saved = backend == FpsBackend.Fufu ? settings.FufuDirectory : settings.Ky3Directory;
+        string? saved = settings.Ky3Directory;
         var candidates = saved is null ? Array.Empty<string>() : FindDirectories(backend, new[] { saved });
         if (candidates.Length == 0) candidates = DetectDirectories(backend);
         if (candidates.Length != 1) throw new InvalidOperationException($"{backend}：请在「解帧器设置」选择安装目录（检测到 {candidates.Length} 个候选）。");
@@ -93,7 +94,7 @@ public static class UnlockerConfiguration
     {
         var ini = new FpsIni(File.ReadAllBytes(Path.Combine(directory, ConfigName(backend))), backend);
         if (!ini.Enabled) throw new InvalidOperationException($"请先在 {backend} 中启用解帧。");
-        int target = ini.Target, min = 1, max = backend == FpsBackend.Fufu ? 100000 : 1000;
+        int target = ini.Target, min = 1, max = 1000;
         if (target < min || target > max) throw new InvalidOperationException($"{backend} 配置目标范围无效。");
         return target;
     }

@@ -57,10 +57,10 @@ public static class ActionIcons
         MacroActionTemplateKind.NetLimitStop or MacroActionTemplateKind.NetLimiterStop => NetworkRateOff,
         MacroActionTemplateKind.ClockShift => ClockShift,
         MacroActionTemplateKind.ClockRestore => ClockRestore,
-        MacroActionTemplateKind.FrameLockStart or MacroActionTemplateKind.YsrFpsStart or MacroActionTemplateKind.YsrFpsToggle
-            or MacroActionTemplateKind.Ky3FpsStart or MacroActionTemplateKind.FufuFpsStart => FrameLock,
-        MacroActionTemplateKind.FrameLockStop or MacroActionTemplateKind.YsrFpsStop
-            or MacroActionTemplateKind.Ky3FpsStop or MacroActionTemplateKind.FufuFpsStop => FrameUnlock,
+        MacroActionTemplateKind.FrameLockStart
+            or MacroActionTemplateKind.Ky3FpsStart => FrameLock,
+        MacroActionTemplateKind.FrameLockStop
+            or MacroActionTemplateKind.Ky3FpsStop => FrameUnlock,
         MacroActionTemplateKind.Parallel => Parallel,
         MacroActionTemplateKind.StopCurrent => StopCurrent,
         MacroActionTemplateKind.StopIteration => StopIteration,

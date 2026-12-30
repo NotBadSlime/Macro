@@ -386,7 +386,7 @@ public partial class StepEditorPanel : UserControl
                 break;
             case YsrFpsToggleStep ysr:
                 FrameLockFpsBox.Text = ysr.ToggleFps.ToString();
-                ShowFrameLockFields(ysr.Action == YsrFpsAction.Stop ? FrameLockAction.Stop : FrameLockAction.Start, true, ysr.Backend);
+                ShowFrameLockFields(ysr.Action == YsrFpsAction.Stop ? FrameLockAction.Stop : FrameLockAction.Start, ysr);
                 break;
             case ParallelStep parallel:
                 ParallelTimeoutBox.Text = parallel.Timeout is { } timeout && timeout > TimeSpan.Zero
@@ -555,6 +555,7 @@ public partial class StepEditorPanel : UserControl
                         : weak.Duration,
                     TimeShift = ReadWeakNetTimeShift(weak.EffectiveTimeShift)
                 },
+            YsrFpsToggleStep { IsRetired: true } retired => retired,
             YsrFpsToggleStep ysr => ysr with { ToggleFps = ysr.Action == YsrFpsAction.Stop ? ysr.ToggleFps : (int)ReadDouble(FrameLockFpsBox.Text, ysr.ToggleFps) },
             FrameLockStep frame => frame.Action == FrameLockAction.Stop
                 ? frame with
@@ -716,7 +717,7 @@ public partial class StepEditorPanel : UserControl
                 Shift(ClockShiftHoursBox.Text, ClockShiftMinutesBox.Text);
                 break;
             case YsrFpsToggleStep ysr:
-                if (ysr.Action != YsrFpsAction.Stop) Number(FrameLockFpsBox.Text, "目标帧率", ysr.Backend != FpsBackend.Ysr ? 0 : 1, 1000, true);
+                if (!ysr.IsRetired && ysr.Action != YsrFpsAction.Stop) Number(FrameLockFpsBox.Text, "目标帧率", 0, 1000, true);
                 break;
             case FrameLockStep frame:
                 Process(FrameLockProcessBox.Text);
@@ -1334,26 +1335,24 @@ public partial class StepEditorPanel : UserControl
         WeakNetShiftHintText.Visibility = stop ? Visibility.Collapsed : Visibility.Visible;
     }
 
-    private void ShowFrameLockFields(FrameLockAction action, bool ysr = false, FpsBackend backend = FpsBackend.Ysr)
+    private void ShowFrameLockFields(FrameLockAction action, YsrFpsToggleStep? fps = null)
     {
-        FrameLockProcessLabelText.Visibility = FrameLockProcessBox.Visibility = ysr ? Visibility.Collapsed : Visibility.Visible;
-        FrameLockHintText.Text = ysr
-            ? (YsrFpsSession.TryReadCurrent(out var current) ? $"YSR 当前帧率：{current} FPS。" : "YSR 未连接。") + "目标帧率 1–1000；关闭或播放结束时恢复开启前的帧率。需先启动解帧器，不需要运行 fps_toggle.py。"
-            : L("FrameLockHint");
-        if (ysr && backend != FpsBackend.Ysr)
+        FrameLockProcessLabelText.Visibility = FrameLockProcessBox.Visibility =
+            fps is null ? Visibility.Visible : Visibility.Collapsed;
+        if (fps is null)
+            FrameLockHintText.Text = L("FrameLockHint");
+        else if (fps.IsRetired)
+            FrameLockHintText.Text = L("RetiredFpsReason");
+        else
         {
-            int unlockerCurrent;
-            bool connected = backend == FpsBackend.Fufu
-                ? FufuFpsSession.TryReadCurrent(out unlockerCurrent)
-                : GameMemoryFpsSession.TryReadCurrent(out unlockerCurrent);
-            FrameLockHintText.Text = (connected ? $"{backend} 配置目标：{unlockerCurrent} FPS。" : $"请在「解帧器设置」检查 {backend} 路径和解帧开关。")
+            bool connected = GameMemoryFpsSession.TryReadCurrent(out int current);
+            FrameLockHintText.Text = (connected ? $"KY3 配置目标：{current} FPS。" : "请在「解帧器设置」检查 KY3 路径、解帧开关和常规配置模式。")
                 + (action == FrameLockAction.Stop
                     ? "恢复本次播放首次锁帧前的配置目标。"
                     : "0 表示 999 FPS；恢复帧率或播放结束时还原首次锁帧前的配置目标。")
-                + "实际生效时间由插件决定，过快切换可能被合并。"
-                + (backend == FpsBackend.Ky3 && !connected ? "新版 KY3 请允许常规配置模式。" : "");
+                + "实际生效时间由插件决定，过快切换可能被合并。";
         }
-        var stop = action == FrameLockAction.Stop;
+        var stop = action == FrameLockAction.Stop || fps?.IsRetired == true;
         FrameLockFpsLabelText.Visibility = stop ? Visibility.Collapsed : Visibility.Visible;
         FrameLockFpsBox.Visibility = stop ? Visibility.Collapsed : Visibility.Visible;
     }

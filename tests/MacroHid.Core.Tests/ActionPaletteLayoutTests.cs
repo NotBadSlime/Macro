@@ -58,7 +58,7 @@ internal static class ActionPaletteLayoutTests
                     app.Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Render);
                     if (palette.ActualWidth > scroll.ViewportWidth + 1)
                         throw new Exception($"Palette overflows viewport at width {width}: {palette.ActualWidth:F1} > {scroll.ViewportWidth:F1}");
-                    foreach (var name in new[] { "BasicCommandGrid", "AdvancedCommandGrid", "LoopCommandGrid", "YsrCommandGrid" })
+                    foreach (var name in new[] { "BasicCommandGrid", "AdvancedCommandGrid", "LoopCommandGrid", "FrameLockCommandGrid" })
                     {
                         var grid = (UniformGrid)palette.FindName(name);
                         var contentWidth = ((FrameworkElement)grid.Parent).ActualWidth;
@@ -67,6 +67,10 @@ internal static class ActionPaletteLayoutTests
                         if (bounds.Right > palette.ActualWidth + 1)
                             throw new Exception($"{name} overflows at width {width}: {bounds.Right:F1} > {palette.ActualWidth:F1}");
                         var cards = grid.Children.OfType<Button>().Where(button => button.IsVisible).ToArray();
+                        if (name == "FrameLockCommandGrid" && !grid.Children.OfType<Button>()
+                            .Select(card => card.Tag?.ToString())
+                            .SequenceEqual(new[] { "Ky3FpsStart", "Ky3FpsStop", "FrameLockStart", "FrameLockStop" }))
+                            throw new Exception("Expected only KY3 and RTSS start/stop actions.");
                         foreach (var card in cards)
                         {
                             var cardBounds = card.TransformToAncestor(grid).TransformBounds(new Rect(card.RenderSize));

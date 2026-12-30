@@ -6,11 +6,11 @@ public static class GameMemoryFpsSession
 {
     private const string Resource = "game-memory-frames";
     private static readonly object Gate = new();
-    private static IYsrFpsChannel? channel;
+    private static IKy3FpsChannel? channel;
     private static Timer? timer;
     private static int originalFps;
     private static int targetFps;
-    internal static Func<IYsrFpsChannel>? TestOpenChannel { get; set; }
+    internal static Func<IKy3FpsChannel>? TestOpenChannel { get; set; }
     public static string? LastError { get; private set; }
 
     public static bool TryReadCurrent(out int fps)
@@ -29,6 +29,7 @@ public static class GameMemoryFpsSession
 
     public static bool TryApply(YsrFpsToggleStep step, out string? error)
     {
+        if (step.IsRetired) { error = "此锁帧方式已停用。"; return false; }
         lock (Gate)
         {
             if (step.Action == YsrFpsAction.Stop || (step.Action == YsrFpsAction.Toggle && channel is not null))
@@ -108,7 +109,7 @@ public static class GameMemoryFpsSession
         lock (Gate) { timer?.Dispose(); timer = null; channel?.Dispose(); channel = null; TestOpenChannel = null; LastError = null; }
     }
 
-    private static IYsrFpsChannel Open() => TestOpenChannel?.Invoke() ?? UnlockerTargetChannel.Open(FpsBackend.Ky3);
+    private static IKy3FpsChannel Open() => TestOpenChannel?.Invoke() ?? ConfigFpsChannel.Open(FpsBackend.Ky3);
     private static string Describe(Exception ex) => GameFpsDiagnostics.Describe(ex);
 
 }
